@@ -17,7 +17,7 @@
   <script src="/vendor/sortable.min.js?v=1.15.7" defer></script>
   <script src="/dashboard-layout.js?v=20261130-sales" defer></script>
   <link rel="stylesheet" href="/manual-sales.css?v=2" />
-  <script src="/manual-sales.js?v=3" defer></script>
+  <script src="/manual-sales.js?v=4" defer></script>
 </head>
 <body data-tn-visible="false">
   <!-- Header -->
@@ -944,11 +944,6 @@
       <form method="dialog"><button class="sales-secondary" aria-label="Cerrar ventas manuales">Cerrar</button></form>
     </div>
     <p id="manualSalesStatus" class="sales-status" role="status"></p>
-    <form id="salesLogin" class="sales-form" hidden>
-      <p>Ingresá con tu acceso de administración para cargar ventas y ver los nombres de clientes.</p>
-      <label>Contraseña de administración <input type="password" name="password" autocomplete="current-password" required /></label>
-      <button class="sales-button" type="submit">Entrar</button>
-    </form>
     <div id="salesWorkspace" hidden>
       <form id="salesEntry" class="sales-form">
         <h3 id="salesEntryTitle">Registrar venta</h3>

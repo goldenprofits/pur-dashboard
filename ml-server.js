@@ -17,14 +17,11 @@ app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(express.json({ limit: '32kb' }));
 app.use(express.urlencoded({ extended: false, limit: '2kb' }));
-const password = process.env.DASHBOARD_PASSWORD;
 const secret = process.env.SESSION_SECRET;
-const teamOnly = process.env.PUR_PRIVATE_ACCESS === '1';
-if (!secret || (!teamOnly && !password)) throw new Error('Faltan las variables de acceso del dashboard.');
-const attempts = new Map();
+if (!secret) throw new Error('Falta configurar SESSION_SECRET.');
 function sign(s) { return crypto.createHmac('sha256', secret).update(s).digest('hex'); }
 function authenticated(req) {
-  if (teamOnly) return req.teamDevice?.role === 'owner';
+  if (req.teamDevice?.role === 'owner') return true;
   const token = (req.headers.cookie || '').split('; ').find(c => c.startsWith('pur_session='))?.slice(12);
   if (!token) return false;
   const [expires, signature] = token.split('.');
@@ -33,8 +30,7 @@ function authenticated(req) {
 app.use((req,res,next) => {
   res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' });
   const origin = req.headers.origin;
-  const loginFromEmbeddedBrowser = req.path === '/login' && origin === 'null';
-  if (['POST','PUT','DELETE'].includes(req.method) && origin && origin !== `${req.protocol}://${req.get('host')}` && !loginFromEmbeddedBrowser) return res.sendStatus(403);
+  if (['POST','PUT','DELETE'].includes(req.method) && origin && origin !== `${req.protocol}://${req.get('host')}`) return res.sendStatus(403);
   next();
 });
 app.get('/api/health', (req,res) => res.json({ ok: true }));
@@ -44,56 +40,31 @@ function accessScreen(file) {
     res.sendFile(path.join(__dirname, 'private-ui', file));
   };
 }
-mountTeamRoutes(app, { secret, enabled: teamOnly, accessPage: accessScreen('access.html'), teamPage: accessScreen('team.html') });
-app.get(['/login', '/ml-login.html'], (req,res) => res.redirect(teamOnly ? '/acceso' : '/'));
+mountTeamRoutes(app, { secret, accessPage: accessScreen('access.html'), teamPage: accessScreen('team.html') });
+app.get(['/login', '/ml-login.html'], (req,res) => res.redirect('/'));
 app.post('/login', (req,res) => {
-  if (teamOnly) return res.status(410).json({ error: 'Abrí tu enlace de acceso para autorizar este navegador.' });
-  const json = req.is('application/json');
-  const now = Date.now(), ip = req.ip;
-  const entry = attempts.get(ip);
-  if (entry && now - entry.at < 600000 && entry.count >= 10) return res.status(429).send('Esperá unos minutos para reintentar.');
-  if (!equal(String(req.body.password || ''), password)) {
-    attempts.set(ip, { at: entry && now - entry.at < 600000 ? entry.at : now, count: entry && now - entry.at < 600000 ? entry.count + 1 : 1 });
-    if (json) return res.status(401).json({ error: 'La contraseña de administración es incorrecta.' });
-    return res.redirect('/login?error=1');
-  }
-  attempts.delete(ip);
-  const expires = String(now + 30 * 86400000);
-  res.cookie('pur_session', `${expires}.${sign(expires)}`, { httpOnly: true, secure: req.secure, sameSite: 'lax', maxAge: 30 * 86400000 });
-  if (json) return res.json({ ok: true });
-  res.redirect('/');
+  res.status(410).json({ error: 'El dashboard abre directamente. Podés volver al inicio.' });
 });
 app.use((req,res,next) => {
-  // Dashboard viewing is public. Writes and customer CRM data still require
-  // the existing maintenance session; refreshing only invalidates read caches.
+  req.teamDevice = getDevice(req, secret);
+  req.canViewCustomerNames = authenticated(req);
   const read = req.method === 'GET' || req.method === 'HEAD';
   const crm = /^\/(?:api\/)?crm(?:[/.]|$)/i.test(req.path);
   const salesEntries = /^\/api\/manual-sales\/entries(?:\/|$)/i.test(req.path);
-  if (teamOnly) {
-    if (read && ['/styles.css', '/team-access.js', '/team-access.css', '/favicon.ico', '/pur-isotipo.png', '/pur-logo.png'].includes(req.path)) return next();
-    if (read && req.path === '/api/internal/backup') return next();
-    if (read && req.path === '/api/overview' && serviceAuthorized(req, secret, 'jarvis-read')) return next();
-    req.teamDevice = getDevice(req, secret);
-    if (req.teamDevice?.role === 'owner') return next();
-    if (req.teamDevice && ((read && !crm && !['/equipo','/api/internal/backup'].includes(req.path)) ||
-      (req.method === 'POST' && (salesEntries || req.path === '/api/refresh' || req.path === '/logout')) ||
-      (req.method === 'PUT' && salesEntries))) return next();
-    if (req.path.startsWith('/api/')) {
-      return res.status(req.teamDevice ? 403 : 401).json({ error: 'Necesitás un navegador autorizado para abrir PÜR.' });
-    }
-    if (req.teamDevice) return res.sendStatus(403);
-    const destination = ['/finanzas', '/mercadolibre'].includes(req.path) ? `?next=${encodeURIComponent(req.path)}` : '';
-    return res.redirect('/acceso' + destination);
-  }
   if ((read && !crm && !salesEntries) || (req.method === 'POST' && req.path === '/api/refresh')) return next();
-  if (authenticated(req)) return next();
+  if (req.canViewCustomerNames) return next();
+  if (req.teamDevice && salesEntries && (read || ['POST', 'PUT'].includes(req.method))) return next();
+  if (req.teamDevice && req.method === 'POST' && req.path === '/logout') return next();
   if (req.path.startsWith('/api/')) return res.status(403).json({ error: 'El dashboard permite consultar los datos. Esta acción requiere acceso de administración.' });
   return res.redirect('/');
 });
-app.get('/api/access', (req,res) => res.json({ can_edit_costs: authenticated(req), can_view_crm: authenticated(req), can_manage_team: teamOnly && authenticated(req) }));
+app.get('/api/access', (req,res) => res.json({
+  can_edit_costs: authenticated(req), can_view_crm: authenticated(req), can_manage_team: req.teamDevice?.role === 'owner'
+}));
 app.post('/logout', (req,res) => {
-  res.clearCookie(teamOnly ? 'pur_team' : 'pur_session');
-  res.redirect(teamOnly ? '/acceso' : '/');
+  res.clearCookie('pur_team');
+  res.clearCookie('pur_session');
+  res.redirect('/');
 });
 const envCost = name => process.env[name] !== undefined && Number.isFinite(Number(process.env[name])) ? Number(process.env[name]) : undefined;
 let settings = store.read('settings.json', { products: {}, period_expenses: {}, defaults: { pasta: envCost('PASTA_UNIT_COST'), gummy: envCost('GUMMY_UNIT_COST') } });

@@ -4,11 +4,11 @@ Dashboard de ventas, Product Ads y resultado operativo, visible sin contraseña 
 
 ## Operación
 
-Node 22, `npm ci`, `npm test`, `npm start`. Variables privadas: `ML_CLIENT_ID`, `ML_CLIENT_SECRET`, `ML_ACCESS_TOKEN`, `ML_REFRESH_TOKEN`, `ML_USER_ID`, `ML_ADVERTISER_ID`, `DASHBOARD_PASSWORD`, `SESSION_SECRET`, `PASTA_UNIT_COST`, `GUMMY_UNIT_COST`, `DATA_DIR` y `PORT`.
+Node 22, `npm ci`, `npm test`, `npm start`. Variables privadas: `ML_CLIENT_ID`, `ML_CLIENT_SECRET`, `ML_ACCESS_TOKEN`, `ML_REFRESH_TOKEN`, `ML_USER_ID`, `ML_ADVERTISER_ID`, `SESSION_SECRET`, `PASTA_UNIT_COST`, `GUMMY_UNIT_COST`, `DATA_DIR` y `PORT`.
 
 En Railway, `DATA_DIR=/data` debe apuntar al volumen persistente del servicio y debe haber una sola réplica. Se guardan tokens renovados y configuración de costos mediante reemplazo atómico. El refresh token es rotativo: no iniciar otra instancia de producción con las credenciales antiguas de las variables si el volumen ya tiene tokens nuevos. No copiar tokens a Git ni a los registros. Respaldar el volumen de forma privada.
 
-Las páginas del dashboard, las consultas de métricas y la actualización de caché funcionan sin sesión. `/login` y `/ml-login.html` redirigen al dashboard. Los cambios de costos, importaciones de datos y el CRM de compradores conservan la sesión administrativa existente de 30 días; sus controles se ocultan a visitantes sin sesión. `DASHBOARD_PASSWORD` y `SESSION_SECRET` se usan solo para ese mantenimiento, sin pantalla de contraseña para consultar el dashboard. No hay acciones para editar campañas, modificar pedidos, enviar mensajes o hacer pagos desde las vistas del dashboard.
+Las páginas del dashboard y las métricas abren directamente. Los navegadores ya habilitados cargan ventas manuales sin volver a autenticarse. El historial con nombres, los cambios de costos y el CRM mantienen sus permisos. La pestaña Control financiero carga la app original y usa la sesión propia de esa app.
 
 ## Cálculo
 

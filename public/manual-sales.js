@@ -54,7 +54,6 @@
 
   const dialog = byId('manualSalesDialog');
   const workspace = byId('salesWorkspace');
-  const login = byId('salesLogin');
   const form = byId('salesEntry');
   const itemRows = byId('salesItemRows');
   const history = byId('salesHistoryEntries');
@@ -109,11 +108,10 @@
     (sale?.items ?? [{}]).forEach(addItem);
   }
 
-  function requestLogin() {
+  function showUnavailable() {
     workspace.hidden = true;
     history.replaceChildren();
-    login.hidden = false;
-    login.elements.password.focus();
+    status('El formulario y el historial están disponibles en los navegadores habilitados para cargar ventas.', true);
   }
 
   function renderEntries(entries) {
@@ -166,14 +164,12 @@
       const entries = await json('/api/manual-sales/entries?' + query());
       if (request !== entriesRequest || !dialog.open) return;
       const opening = workspace.hidden;
-      login.hidden = true;
       workspace.hidden = false;
       renderEntries(channelScope ? entries.filter(sale => sale.channel === channelScope) : entries);
       if (opening) focusForm();
     } catch (error) {
       if (request !== entriesRequest || !dialog.open) return;
-      if (error.status === 401) window.location.assign('/acceso');
-      else if (error.status === 403) requestLogin();
+      if (error.status === 403) showUnavailable();
       else {
         history.textContent = '';
         status(error.message, true);
@@ -202,29 +198,9 @@
   });
   dialog.addEventListener('close', () => {
     entriesRequest++;
-    login.reset();
     fillForm();
     workspace.hidden = true;
-    login.hidden = true;
     history.replaceChildren();
-  });
-
-  login.addEventListener('submit', async event => {
-    event.preventDefault();
-    const button = login.querySelector('button');
-    button.disabled = true;
-    status('Ingresando…');
-    try {
-      await json('/login', 'POST', { password: login.elements.password.value });
-      login.reset();
-      if (!dialog.open) return;
-      status('');
-      await refreshEntries();
-    } catch (error) {
-      if (dialog.open) status(error.message, true);
-    } finally {
-      button.disabled = false;
-    }
   });
 
   byId('salesAddItem').addEventListener('click', () => addItem()?.querySelector('input').focus());
@@ -262,9 +238,8 @@
       } else status(sale.active ? 'Venta guardada.' : 'Venta anulada.');
       await Promise.all([refreshSummary(), refreshEntries()]);
     } catch (error) {
-      if (error.status === 401) window.location.assign('/acceso');
-      else if (error.status === 403) requestLogin();
-      status(error.message, true);
+      if (error.status === 403) showUnavailable();
+      else status(error.message, true);
       if (error.status === 409) refreshEntries();
     } finally {
       saving = false;

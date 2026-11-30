@@ -252,12 +252,19 @@ function isPaidOrder(o) {
 
 // ─── API Routes ───────────────────────────────────────────────────────────────
 app.get('/api/dashboard', async (req, res) => {
+  const present = result => {
+    if (req.canViewCustomerNames) return result;
+    const recent_orders = result.recent_orders.map(({ customer, email, ...order }) => ({
+      ...order, customer: 'Comprador'
+    }));
+    return { ...result, recent_orders };
+  };
   const { date_from, date_to } = req.query;
   const isCustom = date_from && date_to && /^\d{4}-\d{2}-\d{2}$/.test(date_from) && /^\d{4}-\d{2}-\d{2}$/.test(date_to);
   const period = isCustom ? 'custom' : (['day', 'week', 'month'].includes(req.query.period) ? req.query.period : 'week');
   const cacheKey = isCustom ? `dashboard_custom_${date_from}_${date_to}` : `dashboard_${period}`;
   const cached = getCached(cacheKey);
-  if (cached) return res.json({ ...cached, fromCache: true });
+  if (cached) return res.json({ ...present(cached), fromCache: true });
 
   try {
     const ranges = isCustom ? getCustomDateRange(date_from, date_to) : getDateRanges(period);
@@ -370,7 +377,7 @@ app.get('/api/dashboard', async (req, res) => {
     };
 
     setCache(cacheKey, result);
-    res.json(result);
+    res.json(present(result));
   } catch (err) {
     console.error('Error API Tienda Nube:', err.response?.data || err.message);
     res.status(500).json({

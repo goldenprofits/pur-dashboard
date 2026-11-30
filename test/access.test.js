@@ -10,12 +10,20 @@ const { arDate } = require('../lib/ledger');
 // Isolate storage and stub the provider: never refresh production ML tokens.
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pur-access-'));
 process.env.DATA_DIR = dataDir;
-process.env.DASHBOARD_PASSWORD = 'local-maintenance-test';
 process.env.SESSION_SECRET = 'local-session-test';
 process.env.ML_USER_ID = 'test-seller';
 process.env.PASTA_UNIT_COST = '3000';
 process.env.GUMMY_UNIT_COST = '6500';
 const ml = require('../lib/mercadolibre');
+const { invite } = require('../lib/team-access');
+const axios = require('axios');
+axios.get = async url => {
+  if (!String(url).endsWith('/orders')) throw Error('Unexpected provider request');
+  return { data: [{
+    id: 123, number: 456, customer: { id: 789, name: 'Comprador original', email: 'private@example.test' },
+    total: '12500.00', payment_status: 'paid', status: 'closed', created_at: new Date().toISOString(), products: []
+  }] };
+};
 ml.get = async () => ({ id: 'test-seller', nickname: 'PÜR prueba' });
 ml.orders = async () => [];
 ml.ads = async () => ({ available: true, cost: 0, campaigns: [] });
@@ -90,12 +98,9 @@ test('the finance tab embeds the live application without bypassing its login', 
 });
 
 test('existing maintenance sessions still support authorized cost updates', async () => {
-  const login = await fetch(base + '/login', {
-    method: 'POST', redirect: 'manual',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ password: process.env.DASHBOARD_PASSWORD })
-  });
-  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const expiry = String(Date.now() + 60000);
+  const signature = createHmac('sha256', process.env.SESSION_SECRET).update(expiry).digest('hex');
+  const cookie = `pur_session=${expiry}.${signature}`;
   const access = await fetch(base + '/api/access', { headers: { Cookie: cookie } });
   assert.equal((await access.json()).can_edit_costs, true);
   const update = await fetch(base + '/api/settings', {
@@ -104,6 +109,19 @@ test('existing maintenance sessions still support authorized cost updates', asyn
   });
   assert.equal(update.status, 200);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'))).products.MLA123.unit_cost, 3000);
+});
+
+test('public Tienda Nube data omits customer details even when the report was cached by an owner', async () => {
+  const expiry = String(Date.now() + 60000);
+  const signature = createHmac('sha256', process.env.SESSION_SECRET).update(expiry).digest('hex');
+  const url = base + '/api/dashboard?period=day';
+  const owner = await (await fetch(url, { headers: { Cookie: `pur_session=${expiry}.${signature}` } })).json();
+  assert.equal(owner.recent_orders[0].customer, 'Comprador original');
+  const visitor = await (await fetch(url)).json();
+  assert.equal(visitor.fromCache, true);
+  assert.equal(visitor.recent_orders[0].customer, 'Comprador');
+  assert.ok(!Object.hasOwn(visitor.recent_orders[0], 'email'));
+  assert.equal(visitor.summary.revenue, 12500);
 });
 
 test('manual sales keep customers private and consolidate only active sales in the selected dates', async () => {
@@ -121,8 +139,10 @@ test('manual sales keep customers private and consolidate only active sales in t
     fetch(base + url, { method, headers, ...(body && { body: JSON.stringify(body) }) });
   assert.equal((await send('GET', route + '/' + todayQuery)).status, 403);
   assert.equal((await send('POST', route, draft)).status, 403);
-  assert.equal((await send('POST', '/login', { password: 'incorrecta' })).status, 401);
-  const login = await send('POST', '/login', { password: process.env.DASHBOARD_PASSWORD });
+  assert.equal((await send('POST', '/login', { password: 'incorrecta' })).status, 410);
+  const login = await send('POST', '/api/team/activate', {
+    invite: invite(process.env.SESSION_SECRET, 'Administración de prueba', 'owner')
+  });
   assert.equal(login.status, 200);
   const admin = { ...json, Cookie: login.headers.get('set-cookie').split(';')[0] };
   assert.equal((await send('POST', route, draft, { ...admin, Origin: 'https://other.example' })).status, 403);

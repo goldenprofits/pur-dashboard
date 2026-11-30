@@ -16,7 +16,10 @@
   const activation = byId('activateDevice');
   if (activation) {
     const invite = location.hash.slice(1);
-    if (!invite) return;
+    if (!invite) {
+      location.replace('/');
+      return;
+    }
     history.replaceState(null, '', location.pathname + location.search);
     const next = new URLSearchParams(location.search).get('next') || '/';
     byId('accessMessage').textContent = 'Activá este navegador para entrar al panel de PÜR.';

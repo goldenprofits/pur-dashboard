@@ -9,7 +9,6 @@ const { arDate } = require('../lib/ledger');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pur-team-'));
 process.env.DATA_DIR = dir;
 process.env.SESSION_SECRET = 'team-test-only';
-process.env.PUR_PRIVATE_ACCESS = '1';
 process.env.ML_USER_ID = 'test-seller';
 const ml = require('../lib/mercadolibre');
 ml.get = async () => ({ id: 'test-seller', nickname: 'Test' });
@@ -49,12 +48,15 @@ function send(url, { method = 'GET', body, cookie, auth } = {}) {
   });
 }
 
-test('only invited devices can see PÜR and record manual sales while the service keys stay scoped', async () => {
-  assert.equal((await send('/')).status, 302);
-  assert.equal((await send('/finanzas')).headers.get('location'), '/acceso?next=%2Ffinanzas');
+test('PÜR opens directly and enabled devices can record sales without a password', async () => {
+  const home = await send('/');
+  assert.equal(home.status, 200);
+  assert.doesNotMatch(await home.text(), /id="salesLogin"|type="password"/);
+  const finance = await send('/finanzas');
+  assert.equal(finance.status, 200);
+  assert.equal(finance.headers.get('location'), null);
   assert.equal((await send('/acceso')).status, 200);
-  assert.equal((await send('/api/dashboard')).status, 401);
-  assert.equal((await send('/api/manual-sales/summary')).status, 401);
+  assert.equal((await send('/api/manual-sales/summary')).status, 200);
   assert.equal((await send('/login', { method: 'POST', body: {} })).status, 410);
   assert.equal((await send('/api/overview', { auth: key('jarvis-read') })).status, 200);
   assert.equal((await send('/api/internal/backup', { auth: key('jarvis-read') })).status, 403);
@@ -82,5 +84,5 @@ test('only invited devices can see PÜR and record manual sales while the servic
   const { devices } = await (await send('/api/team/devices', { cookie: owner })).json();
   const id = devices.find(device => device.label === 'Miembro').id;
   assert.equal((await send('/api/team/devices/' + id, { method: 'DELETE', cookie: owner })).status, 200);
-  assert.equal((await send('/api/manual-sales/entries', { cookie: member })).status, 401);
+  assert.equal((await send('/api/manual-sales/entries', { cookie: member })).status, 403);
 });
