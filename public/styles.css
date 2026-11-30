@@ -57,6 +57,16 @@ body {
 .header-left { display: flex; align-items: center; gap: 16px; }
 .header-right { display: flex; align-items: center; gap: 12px; }
 
+@media (max-width: 700px) {
+  .header { height: auto; padding: 12px 16px; flex-wrap: wrap; gap: 12px; }
+  .header-right { width: 100%; min-width: 0; flex-wrap: wrap; gap: 8px; }
+  .header-right .period-dropdown { flex: 1; min-width: 90px; }
+  .header-right .period-trigger { width: 100%; }
+  .header-right .date-range-picker { width: 100%; order: 2; }
+  .header-right .date-input { flex: 1; min-width: 0; width: 0; }
+  .header-right .last-updated:empty { display: none; }
+}
+
 .logo { display: flex; align-items: center; }
 .brand-logo { display: block; width: 112px; height: 34px; object-fit: contain; }
 .logo-pur {

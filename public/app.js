@@ -1522,8 +1522,7 @@ function renderMLSalesChart(chart, period, dateFrom, dateTo) {
 // ─── Mercado Libre ────────────────────────────────────────────────────────────
 async function loadML() {
   const version = ++mlRequestVersion;
-  el('mlMetricsOverview').innerHTML = '<h2>Mercado Libre · rendimiento completo</h2><p>Consultando el período seleccionado…</p>';
-  el('mlMetricsOverview').setAttribute('aria-busy','true');
+  window.renderMLMetricsState(el('mlMetricsOverview'));
   el('mlLoadingState').style.display = 'flex';
   el('mlErrorState').style.display   = 'none';
   el('mlContent').style.display      = 'none';
@@ -1549,8 +1548,7 @@ async function loadML() {
   } catch (err) {
     if (version !== mlRequestVersion) return;
     mlData = null;
-    el('mlMetricsOverview').innerHTML = `<h2>Mercado Libre · rendimiento completo</h2><p>${esc(err.message)}</p>`;
-    el('mlMetricsOverview').setAttribute('aria-busy','false');
+    window.renderMLMetricsState(el('mlMetricsOverview'), err.message);
     tryRenderRentabilidad();
     el('mlLoadingState').style.display = 'none';
     el('mlErrorState').style.display   = 'flex';
