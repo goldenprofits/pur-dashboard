@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { arDate } = require('../lib/ledger');
 
 // Isolate storage and stub the provider: never refresh production ML tokens.
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pur-access-'));
@@ -31,7 +33,7 @@ after(async () => {
 });
 
 test('anonymous visitors can open both dashboards and load metrics without login', async () => {
-  for (const route of ['/', '/mercadolibre', '/app.js', '/ml.js', '/dashboard-layout-state.js', '/dashboard-layout.js', '/dashboard-layout.css', '/vendor/sortable.min.js']) {
+  for (const route of ['/', '/mercadolibre', '/app.js', '/ml.js', '/dashboard-layout-state.js', '/dashboard-layout.js', '/dashboard-layout.css', '/vendor/sortable.min.js', '/manual-sales.js', '/manual-sales.css']) {
     const response = await fetch(base + route, { redirect: 'manual' });
     assert.equal(response.status, 200, route);
     assert.equal(response.headers.get('location'), null);
@@ -79,4 +81,58 @@ test('existing maintenance sessions still support authorized cost updates', asyn
   });
   assert.equal(update.status, 200);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'))).products.MLA123.unit_cost, 3000);
+});
+
+test('manual sales keep customers private and consolidate only active sales in the selected dates', async () => {
+  const date = arDate(new Date().toISOString());
+  const previous = arDate(new Date(Date.now() - 86400000).toISOString());
+  const route = '/api/manual-sales/entries';
+  const todayQuery = `?from=${date}&to=${date}`;
+  const json = { 'Content-Type': 'application/json' };
+  const draft = {
+    id: randomUUID(), date, channel: 'wholesale', customer: 'Comercio <privado>',
+    items: [{ product: 'Pasta', units: 12 }, { product: 'Gummies', units: 6 }],
+    revenue: 150000.25, cost: 75000
+  };
+  const send = (method, url, body, headers = json) =>
+    fetch(base + url, { method, headers, ...(body && { body: JSON.stringify(body) }) });
+  assert.equal((await send('GET', route + '/' + todayQuery)).status, 403);
+  assert.equal((await send('POST', route, draft)).status, 403);
+  assert.equal((await send('POST', '/login', { password: 'incorrecta' })).status, 401);
+  const login = await send('POST', '/login', { password: process.env.DASHBOARD_PASSWORD });
+  assert.equal(login.status, 200);
+  const admin = { ...json, Cookie: login.headers.get('set-cookie').split(';')[0] };
+  assert.equal((await send('POST', route, draft, { ...admin, Origin: 'https://other.example' })).status, 403);
+  assert.equal((await send('POST', route, { ...draft, date: '2026-02-30' }, admin)).status, 400);
+  assert.equal((await send('POST', route, draft, admin)).status, 201);
+  assert.equal((await send('POST', route, draft, admin)).status, 200);
+  assert.equal((await send('POST', route, { ...draft, revenue: 1 }, admin)).status, 409);
+  const direct = {
+    ...draft, id: randomUUID(), channel: 'direct', customer: 'Venta directa',
+    items: [{ product: 'Pasta', units: 2 }], revenue: 30000, cost: null
+  };
+  assert.equal((await send('POST', route, direct, admin)).status, 201);
+  assert.equal((await send('POST', route, { ...draft, id: randomUUID(), date: previous }, admin)).status, 201);
+
+  const summary = async () => {
+    const res = await fetch(base + '/api/manual-sales/summary' + todayQuery);
+    assert.equal(res.status, 200);
+    const body = await res.text();
+    assert.doesNotMatch(body, /Comercio|privado|Pasta|Gummies/);
+    assert.ok(!body.includes(draft.id));
+    return JSON.parse(body).channels;
+  };
+  assert.deepEqual(await summary(), {
+    wholesale: { revenue: 150000.25, units: 18, orders: 1, profit: 75000.25, missing_costs: 0 },
+    direct: { revenue: 30000, units: 2, orders: 1, profit: null, missing_costs: 1 }
+  });
+  const entries = await (await send('GET', route + todayQuery, null, admin)).json();
+  assert.equal(entries.length, 2);
+  assert.equal(entries.find(entry => entry.id === draft.id).customer, draft.customer);
+  assert.equal((await send('PUT', route + '/' + draft.id, { ...draft, version: 1, active: false }, admin)).status, 200);
+  assert.equal((await send('PUT', route + '/' + draft.id, { ...draft, version: 1 }, admin)).status, 409);
+  assert.equal((await summary()).wholesale.orders, 0);
+  assert.equal((await send('PUT', route + '/' + direct.id, { ...direct, version: 1, cost: 0 }, admin)).status, 200);
+  assert.equal((await summary()).direct.profit, 30000);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'manual-sales.json'))).length, 3);
 });

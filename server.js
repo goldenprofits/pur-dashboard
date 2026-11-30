@@ -141,7 +141,7 @@ function getCustomDateRange(dateFrom, dateTo) {
   // Especificar offset AR explícitamente para que Node.js no asuma UTC
   const currentStart = new Date(dateFrom + 'T00:00:00-03:00');
   const currentEnd   = new Date(dateTo   + 'T23:59:59-03:00');
-  const days = Math.round((currentEnd - currentStart) / (1000 * 60 * 60 * 24)) + 1;
+  const days = Math.floor((currentEnd - currentStart) / (1000 * 60 * 60 * 24)) + 1;
 
   const previousEnd = new Date(currentStart.getTime() - 1);
   const previousStart = new Date(previousEnd);
@@ -283,8 +283,9 @@ app.get('/api/dashboard', async (req, res) => {
     const shippingCostCustomer = validCurrent.reduce((s, o) => s + parseFloat(o.shipping_cost_customer || 0), 0);
     const freeShippingOrders = validCurrent.filter(o => parseFloat(o.shipping_cost_customer || 0) === 0).length;
     const paidShippingOrders = validCurrent.filter(o => parseFloat(o.shipping_cost_customer || 0) > 0).length;
-    const unitsSold = validCurrent.reduce((s, o) => s + (o.products || []).reduce((ps, p) => ps + (p.quantity || 0), 0), 0);
-    const cogsCalculado = validCurrent.reduce((total, o) => {
+    const countUnits = orders => orders.reduce((sum, order) =>
+      sum + (order.products || []).reduce((units, product) => units + Number(product.quantity || 0), 0), 0);
+    const costsOf = orders => orders.reduce((total, o) => {
       return total + (o.products || []).reduce((s, p) => {
         const nombre = (p.name || '').toLowerCase();
         const qty = parseInt(p.quantity || 0);
@@ -345,8 +346,14 @@ app.get('/api/dashboard', async (req, res) => {
         returning_customers: customers.returning,
         shipping_cost_owner: shippingCostOwner,
         shipping_cost_customer: shippingCostCustomer,
-        units_sold: unitsSold,
-        cogs_calculado: cogsCalculado,
+        units_sold: countUnits(validCurrent),
+        cogs_calculado: costsOf(validCurrent),
+        paid_sales: {
+          orders: paidCurrent.length,
+          units: countUnits(paidCurrent),
+          shipping: paidCurrent.reduce((sum, order) => sum + Number(order.shipping_cost_owner || 0), 0),
+          cogs: costsOf(paidCurrent)
+        },
         free_shipping_orders: freeShippingOrders,
         paid_shipping_orders: paidShippingOrders,
         avg_shipping_cost_owner: validCurrent.length > 0 ? shippingCostOwner / validCurrent.length : 0

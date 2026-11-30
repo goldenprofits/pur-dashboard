@@ -158,39 +158,37 @@ function el(id) { return document.getElementById(id); }
 
 // ─── Preset date-range helper ─────────────────────────────────────────────────
 function getPresetDateRange(preset) {
-  const now  = new Date();
-  const pad  = n => String(n).padStart(2, '0');
-  const fmt  = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const now  = new Date(window.ManualSales.today() + 'T00:00:00Z');
+  const fmt  = d => d.toISOString().slice(0, 10);
   const today = fmt(now);
 
   switch (preset) {
     case 'today':     return null; // uses period=day (hourly buckets)
     case 'yesterday': {
-      const y = new Date(now); y.setDate(now.getDate() - 1);
+      const y = new Date(now); y.setUTCDate(now.getUTCDate() - 1);
       const s = fmt(y); return { from: s, to: s };
     }
     case 'this-week': {
-      const diff = now.getDay() === 0 ? 6 : now.getDay() - 1;
-      const mon  = new Date(now); mon.setDate(now.getDate() - diff);
+      const diff = (now.getUTCDay() + 6) % 7;
+      const mon  = new Date(now); mon.setUTCDate(now.getUTCDate() - diff);
       return { from: fmt(mon), to: today };
     }
     case 'last-week': {
-      const diff    = now.getDay() === 0 ? 6 : now.getDay() - 1;
-      const thisMon = new Date(now); thisMon.setDate(now.getDate() - diff);
-      const lastSun = new Date(thisMon); lastSun.setDate(thisMon.getDate() - 1);
-      const lastMon = new Date(thisMon); lastMon.setDate(thisMon.getDate() - 7);
+      const diff    = (now.getUTCDay() + 6) % 7;
+      const thisMon = new Date(now); thisMon.setUTCDate(now.getUTCDate() - diff);
+      const lastSun = new Date(thisMon); lastSun.setUTCDate(thisMon.getUTCDate() - 1);
+      const lastMon = new Date(thisMon); lastMon.setUTCDate(thisMon.getUTCDate() - 7);
       return { from: fmt(lastMon), to: fmt(lastSun) };
     }
     case 'this-month':
-      return { from: `${now.getFullYear()}-${pad(now.getMonth()+1)}-01`, to: today };
+      return { from: `${today.slice(0, 7)}-01`, to: today };
     case 'last-month': {
-      const first = new Date(now.getFullYear(), now.getMonth(), 1);
-      const last  = new Date(first.getTime() - 1);
-      const lfst  = new Date(last.getFullYear(), last.getMonth(), 1);
-      return { from: fmt(lfst), to: fmt(last) };
+      const last = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0));
+      const to = fmt(last);
+      return { from: `${to.slice(0, 7)}-01`, to };
     }
     case 'this-year':
-      return { from: `${now.getFullYear()}-01-01`, to: today };
+      return { from: `${now.getUTCFullYear()}-01-01`, to: today };
     default: return null;
   }
 }
@@ -198,6 +196,7 @@ function getPresetDateRange(preset) {
 // ─── Init ─────────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('dashboard:channelschange', () => loadDashboard());
+  document.addEventListener('dashboard:manualsaleschange', renderSalesOverview);
   document.addEventListener('dashboard:layoutchange', () => requestAnimationFrame(() => {
     Object.values(charts).forEach(chart => { if (chart?.canvas?.isConnected) chart.resize(); });
   }));
@@ -268,7 +267,7 @@ document.addEventListener('DOMContentLoaded', () => {
     loadDashboard();
   });
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = window.ManualSales.today();
   el('dateFrom').max = today;
   el('dateTo').max   = today;
 
@@ -328,6 +327,7 @@ function rerenderAll() {
     renderUnitsCompare();
   }
   renderRentabilidad();
+  renderSalesOverview();
   if (dashData || mlData) renderRentabilidadPorCanal();
   if (dashData || mlData) {
     renderIndicadoresClave();
@@ -366,8 +366,11 @@ async function loadDashboard() {
   dashData=null;metaData=null;mlData=null;
   window.DashboardLayout?.setLoading('tn',tnVisible());
   showLoading();
+  const { from, to } = salesRange();
+  window.ManualSales.setRange(from, to);
   await Promise.all([loadFx(),loadConfig()]);
   if(version!==tnRequestVersion)return;
+  renderSalesOverview();
   loadMeta();
   loadML();
   if(!tnVisible()) {
@@ -813,6 +816,66 @@ function renderOrdersTable(orders) {
   }).join('');
 }
 
+function salesRange() {
+  const date = window.ManualSales.today();
+  return { from: customDateFrom || date, to: customDateTo || date };
+}
+
+function tiendaNubeSales() {
+  const paid = dashData?.summary?.paid_sales;
+  if (!paid || dashData.currency !== 'ARS') return null;
+  const revenue = dashData.summary.revenue;
+  const metaSpend = metaData?.summary?.spend;
+  const profit = Number.isFinite(metaSpend) && (metaSpend === 0 || exchangeRate > 1)
+    ? revenue - paid.shipping - paid.cogs - revenue * appConfig.comision_promedio
+      - (appConfig.plan_tienda_nube / 30) * dashData.days_in_period - metaSpend * exchangeRate
+    : null;
+  return { revenue, orders: paid.orders, units: paid.units, profit };
+}
+
+function renderSalesOverview() {
+  const manual = window.ManualSales.getSummary();
+  const ml = mlData?.summary;
+  const channels = [
+    ['Mercado Libre', ml && { revenue: ml.revenue, units: ml.units_sold, orders: ml.orders, profit: ml.profit }],
+    ['Mayorista', manual?.wholesale],
+    ['Venta directa', manual?.direct]
+  ];
+  if (tnVisible()) channels.push(['Tienda Nube', tiendaNubeSales()]);
+
+  const available = channels.map(([, sales]) => sales).filter(sales =>
+    sales && [sales.revenue, sales.units, sales.orders].every(Number.isFinite));
+  const complete = available.length === channels.length;
+  const total = field => available.reduce((sum, sales) => sum + sales[field], 0);
+  const pesosOnly = displayCurrency === 'USD' && exchangeRate <= 1;
+  const pesoFormat = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  const money = value => pesosOnly ? pesoFormat.format(value) : fmtMoney(value);
+  const revenue = total('revenue');
+  const profit = complete && available.every(sales => Number.isFinite(sales.profit)) ? total('profit') : null;
+  const { from, to } = salesRange();
+  el('salesRange').textContent = from === to ? fmtDate(from) : `${fmtDate(from)} al ${fmtDate(to)}`;
+  el('salesRevenue').textContent = available.length ? money(revenue) : 'Pendiente';
+  el('salesUnits').textContent = available.length ? fmtNumber(total('units')) : '—';
+  el('salesOrders').textContent = available.length ? fmtNumber(total('orders')) : '—';
+  el('salesCoverage').textContent = [
+    complete ? 'Canales visibles' : `Total parcial · ${available.length} de ${channels.length} canales`,
+    ...(pesosOnly ? ['ARS · tipo de cambio pendiente'] : [])
+  ].join(' · ');
+  el('salesProfit').textContent = profit === null ? 'Pendiente' : money(profit);
+  el('salesProfit').closest('.profit-card').classList.toggle('sales-negative', profit !== null && profit < 0);
+  const margin = profit !== null && revenue > 0 ? profit / revenue * 100 : null;
+  el('salesMargin').textContent = margin !== null
+    ? `${margin.toLocaleString('es-AR', { maximumFractionDigits: 1 })}% de margen`
+    : profit === null ? 'Faltan ventas o costos por confirmar' : '';
+
+  el('salesChannels').innerHTML = channels.map(([name, sales]) => {
+    const known = sales && available.includes(sales);
+    const units = known ? `${fmtNumber(sales.units)} u. · ${fmtNumber(sales.orders)} ${sales.orders === 1 ? 'venta' : 'ventas'}` : 'Datos pendientes';
+    const result = Number.isFinite(sales?.profit) ? money(sales.profit) : 'Pendiente';
+    return `<div class="sales-channel"><div><strong>${name}</strong><small>${units}</small></div><div><strong>${known ? money(sales.revenue) : '—'}</strong><small>Resultado ${result}</small></div></div>`;
+  }).join('');
+}
+
 // ─── Rentabilidad ─────────────────────────────────────────────────────────────
 const profitCopy=new Map();
 let profitTitleOriginal=null;
@@ -1232,6 +1295,7 @@ async function loadMeta() {
     el('metaLoadingState').style.display = 'none';
     el('metaContent').style.display      = 'block';
     renderRentabilidad();
+    renderSalesOverview();
     if (dashData || mlData) renderRentabilidadPorCanal();
     if (dashData) renderIndicadoresClave();
   } catch (err) {
@@ -1708,6 +1772,7 @@ function showContent() {
   el('dashboardContent').style.display = 'block';
   if (dashData || mlData)   renderUnitsCompare();
   renderRentabilidad();
+  renderSalesOverview();
   if (dashData || mlData) renderRentabilidadPorCanal();
   if (dashData || mlData) {
     renderIndicadoresClave();
@@ -1719,6 +1784,7 @@ function showContent() {
 function tryRenderRentabilidad() {
   if (dashData || mlData)   renderUnitsCompare();
   renderRentabilidad();
+  renderSalesOverview();
   if (dashData || mlData) renderRentabilidadPorCanal();
   if (dashData || mlData) {
     renderIndicadoresClave();

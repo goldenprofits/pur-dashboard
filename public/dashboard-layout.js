@@ -12,6 +12,7 @@
   const definitions=[
     ['#dashboardContent','main','section','Bloques del panel'],
     ['#pinnedCards','pinned-cards','card','Inicio · tarjetas'],['#pinnedWidgets','pinned-widgets','widget','Inicio · gráficos y tablas'],
+    ['#salesKpis','sales-kpis','card','Ventas generales'],
     ['#profitSection .profit-grid--costs','profit-costs','card','Rentabilidad · ingresos y costos'],['#profitSection .profit-grid--results','profit-results','card','Rentabilidad · resultados'],
     ['#rentabilidadCanalSection .canal-grid','channels','widget','Rentabilidad por canal'],['#indicadoresSection .indicadores-grid','indicators','card','Indicadores clave'],['#indicadoresSection .indicadores-chart-row','indicator-charts','widget','Gráficos de indicadores'],
     ['#unitsCompareSection .units-grid','units','card','Unidades por canal'],['#tnDashboardSection','tn-widgets','widget','Tienda Nube'],['#tnDashboardSection .kpi-grid','tn-kpis','card','Tienda Nube · tarjetas'],

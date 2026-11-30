@@ -13,7 +13,9 @@
   <link rel="stylesheet" href="/dashboard-layout.css?v=20261130-layout" />
   <script src="/dashboard-layout-state.js?v=20261130-layout" defer></script>
   <script src="/vendor/sortable.min.js?v=1.15.7" defer></script>
-  <script src="/dashboard-layout.js?v=20261130-layout" defer></script>
+  <script src="/dashboard-layout.js?v=20261130-sales" defer></script>
+  <link rel="stylesheet" href="/manual-sales.css?v=1" />
+  <script src="/manual-sales.js?v=1" defer></script>
 </head>
 <body data-tn-visible="false">
   <!-- Header -->
@@ -26,6 +28,7 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         CRM
       </a>
+      <button type="button" class="edit-panel-btn" data-manual-sales-open aria-haspopup="dialog">Ventas manuales</button>
       <button type="button" id="editPanelBtn" class="edit-panel-btn" aria-expanded="false" aria-controls="layoutEditor"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m16 3 5 5-12 12-6 1 1-6L16 3ZM13 6l5 5"/></svg><span>Editar panel</span></button>
     </div>
     <div class="header-right">
@@ -76,11 +79,28 @@
     <!-- Dashboard content -->
     <div id="dashboardContent" style="display:none">
       <section id="favoritesSection" class="layout-favorites" data-layout-title="Mi panel al inicio" data-layout-empty="true"><div class="layout-favorites-heading"><h2>Mi panel</h2><p>Tus tarjetas y gráficos elegidos.</p></div><div id="pinnedCards" class="layout-pinned-cards"></div><div id="pinnedWidgets" class="layout-pinned-widgets"></div></section>
+      <section class="profit-section sales-overview" id="salesOverview">
+        <div class="profit-header">
+          <div>
+            <h2 class="profit-title">Ventas generales</h2>
+            <p class="profit-subtitle" id="salesRange">Período seleccionado</p>
+          </div>
+          <button type="button" class="sales-button" data-manual-sales-open aria-haspopup="dialog">Registrar venta</button>
+        </div>
+        <div class="sales-kpis" id="salesKpis">
+          <div class="profit-card"><p class="profit-label">Ingresos totales</p><p class="profit-value" id="salesRevenue">—</p><p class="profit-note" id="salesCoverage">Cargando canales</p></div>
+          <div class="profit-card"><p class="profit-label">Unidades vendidas</p><p class="profit-value" id="salesUnits">—</p></div>
+          <div class="profit-card"><p class="profit-label">Ventas registradas</p><p class="profit-value" id="salesOrders">—</p></div>
+          <div class="profit-card"><p class="profit-label">Resultado operativo general</p><p class="profit-value" id="salesProfit">Pendiente</p><p class="profit-note" id="salesMargin"></p></div>
+        </div>
+        <div class="sales-channel-list" id="salesChannels"></div>
+        <p class="profit-note sales-footnote">Resultado antes de impuestos, cargos de Full y gastos no incluidos en los costos informados.</p>
+      </section>
       <!-- ══════════════════ 1. RENTABILIDAD ══════════════════ -->
       <section class="profit-section" id="profitSection" style="display:none">
         <div class="profit-header">
           <div>
-            <h2 class="profit-title">Rentabilidad general · todos los canales</h2>
+            <h2 class="profit-title">Rentabilidad · canales online</h2>
             <p class="profit-subtitle" id="profitSubtitle">Ingresos vs inversión publicitaria</p>
           </div>
           <span class="profit-badge" id="profitBadge"></span>
@@ -911,6 +931,55 @@
   </aside>
   <div id="layoutParking" hidden></div>
 
-  <script src="app.js?v=20261130-layout"></script>
+  <dialog class="sales-dialog" id="manualSalesDialog" aria-labelledby="manualSalesTitle">
+    <div class="sales-dialog-head">
+      <h2 id="manualSalesTitle">Ventas manuales</h2>
+      <form method="dialog"><button class="sales-secondary" aria-label="Cerrar ventas manuales">Cerrar</button></form>
+    </div>
+    <p id="manualSalesStatus" class="sales-status" role="status"></p>
+    <form id="salesLogin" class="sales-form" hidden>
+      <p>Ingresá con tu acceso de administración para cargar ventas y ver los nombres de clientes.</p>
+      <label>Contraseña de administración <input type="password" name="password" autocomplete="current-password" required /></label>
+      <button class="sales-button" type="submit">Entrar</button>
+    </form>
+    <div id="salesWorkspace" hidden>
+      <form id="salesEntry" class="sales-form">
+        <h3 id="salesEntryTitle">Registrar venta</h3>
+        <div class="sales-fields">
+          <label>Canal <select name="channel"><option value="wholesale">Mayorista</option><option value="direct">Venta directa</option></select></label>
+          <label>Fecha <input name="date" type="date" required /></label>
+        </div>
+        <label>Cliente o comercio <input name="customer" maxlength="120" placeholder="Nombre del cliente" required /></label>
+        <fieldset class="sales-products">
+          <legend>Productos vendidos</legend>
+          <div id="salesItemRows"></div>
+          <button type="button" class="sales-secondary" id="salesAddItem">+ Agregar producto</button>
+        </fieldset>
+        <div class="sales-fields">
+          <label>Total de la venta (ARS) <input type="number" name="revenue" min="0.01" max="1000000000" step="0.01" inputmode="decimal" required /></label>
+          <label>Costo total (ARS, opcional) <input type="number" name="cost" min="0" max="1000000000" step="0.01" inputmode="decimal" /></label>
+        </div>
+        <p class="sales-hint">En el costo incluí mercadería, envío y comisiones de la venta. Si lo dejás vacío, el resultado queda pendiente.</p>
+        <label class="sales-check" id="salesVoidLabel" hidden><input name="voided" type="checkbox" /> Anular venta y excluirla de las métricas</label>
+        <div class="sales-actions">
+          <button class="sales-button" type="submit" id="salesSave">Guardar venta</button>
+          <button class="sales-secondary" type="button" id="salesCancelEdit" hidden>Cancelar edición</button>
+        </div>
+      </form>
+      <section class="sales-history" aria-labelledby="salesHistoryTitle">
+        <h3 id="salesHistoryTitle">Historial del período</h3>
+        <p class="sales-hint" id="salesHistoryRange"></p>
+        <div id="salesHistoryEntries"></div>
+      </section>
+    </div>
+  </dialog>
+  <template id="salesItemTemplate">
+    <div class="sales-item-row">
+      <label>Producto <input name="product" maxlength="120" placeholder="Ej. Pasta dental" required /></label>
+      <label>Unidades <input name="units" type="number" min="1" max="100000" step="1" inputmode="numeric" required /></label>
+      <button class="sales-secondary sales-remove" type="button" aria-label="Quitar producto">Quitar</button>
+    </div>
+  </template>
+  <script src="app.js?v=20261130-sales"></script>
 </body>
 </html>

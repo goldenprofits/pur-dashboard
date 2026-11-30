@@ -8,6 +8,7 @@ const { ledger, arDate } = require('./lib/ledger');
 const { performance } = require('./lib/performance');
 const { validateReview } = require('./lib/annual-review');
 const { validateSnapshot } = require('./lib/meta-recovery');
+const { isSaleId, validDate, validateSale, summarizeSales } = require('./lib/manual-sales');
 const legacyApp = require('./server');
 const app = express();
 app.set('trust proxy', 1);
@@ -36,16 +37,19 @@ app.use((req,res,next) => {
 app.get('/api/health', (req,res) => res.json({ ok: true }));
 app.get(['/login', '/ml-login.html'], (req,res) => res.redirect('/'));
 app.post('/login', (req,res) => {
+  const json = req.is('application/json');
   const now = Date.now(), ip = req.ip;
   const entry = attempts.get(ip);
   if (entry && now - entry.at < 600000 && entry.count >= 10) return res.status(429).send('Esperá unos minutos para reintentar.');
   if (!equal(String(req.body.password || ''), password)) {
     attempts.set(ip, { at: entry && now - entry.at < 600000 ? entry.at : now, count: entry && now - entry.at < 600000 ? entry.count + 1 : 1 });
+    if (json) return res.status(401).json({ error: 'La contraseña de administración es incorrecta.' });
     return res.redirect('/login?error=1');
   }
   attempts.delete(ip);
   const expires = String(now + 30 * 86400000);
   res.cookie('pur_session', `${expires}.${sign(expires)}`, { httpOnly: true, secure: req.secure, sameSite: 'lax', maxAge: 30 * 86400000 });
+  if (json) return res.json({ ok: true });
   res.redirect('/');
 });
 app.use((req,res,next) => {
@@ -53,7 +57,8 @@ app.use((req,res,next) => {
   // the existing maintenance session; refreshing only invalidates read caches.
   const read = req.method === 'GET' || req.method === 'HEAD';
   const crm = /^\/(?:api\/)?crm(?:[/.]|$)/i.test(req.path);
-  if ((read && !crm) || (req.method === 'POST' && req.path === '/api/refresh')) return next();
+  const salesEntries = /^\/api\/manual-sales\/entries(?:\/|$)/i.test(req.path);
+  if ((read && !crm && !salesEntries) || (req.method === 'POST' && req.path === '/api/refresh')) return next();
   if (authenticated(req)) return next();
   if (req.path.startsWith('/api/')) return res.status(403).json({ error: 'El dashboard permite consultar los datos. Esta acción requiere acceso de administración.' });
   return res.redirect('/');
@@ -67,10 +72,60 @@ function dates(query) {
   const today = arDate(new Date().toISOString());
   const to = query.to || today;
   const from = query.from || arDate(new Date(Date.parse(`${today}T03:00:00Z`) - 29 * 86400000).toISOString());
-  const valid = s => /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(`${s}T00:00:00Z`).toISOString().slice(0,10) === s;
-  if (!valid(from) || !valid(to) || to < from || to > today || Date.parse(to) - Date.parse(from) > 365 * 86400000) throw new Error('Elegí un período válido de hasta un año, sin fechas futuras.');
+  if (!validDate(from) || !validDate(to) || to < from || to > today || Date.parse(to) - Date.parse(from) > 365 * 86400000) throw new Error('Elegí un período válido de hasta un año, sin fechas futuras.');
   return { from, to };
 }
+
+const salesFile = 'manual-sales.json';
+app.get('/api/manual-sales/summary', (req, res) => {
+  let range;
+  try { range = dates(req.query); }
+  catch (error) { return res.status(400).json({ error: error.message }); }
+  const entries = store.read(salesFile, []);
+  res.json({ ...range, channels: summarizeSales(entries, range.from, range.to) });
+});
+
+app.get('/api/manual-sales/entries', (req, res) => {
+  let range;
+  try { range = dates(req.query); }
+  catch (error) { return res.status(400).json({ error: error.message }); }
+  const entries = store.read(salesFile, [])
+    .filter(sale => sale.date >= range.from && sale.date <= range.to)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
+  res.json(entries);
+});
+
+function saveManualSale(req, res) {
+  const id = req.params.id || req.body.id;
+  if (!isSaleId(id)) return res.status(400).json({ error: 'Identificador de venta inválido.' });
+  let sale;
+  try { sale = validateSale(req.body); }
+  catch (error) { return res.status(400).json({ error: error.message }); }
+  const entries = store.read(salesFile, []);
+  const index = entries.findIndex(entry => entry.id === id);
+  const existing = entries[index];
+  if (req.method === 'POST' && existing) {
+    if (!Object.entries(sale).every(([key, value]) => JSON.stringify(existing[key]) === JSON.stringify(value))) {
+      return res.status(409).json({ error: 'Esta venta ya fue guardada. Si querés corregirla, abrila desde el historial.' });
+    }
+    return res.json({ id, version: existing.version });
+  }
+  if (req.method === 'PUT') {
+    if (!existing) return res.status(404).json({ error: 'No encontramos esa venta.' });
+    if (req.body.version !== existing.version) {
+      return res.status(409).json({ error: 'La venta cambió. Actualizá el historial antes de editarla.' });
+    }
+  }
+  const now = new Date().toISOString();
+  const entry = { ...sale, id, version: (existing?.version || 0) + 1, created_at: existing?.created_at || now };
+  if (existing) entries[index] = entry;
+  else entries.push(entry);
+  store.write(salesFile, entries);
+  res.status(existing ? 200 : 201).json({ id, version: entry.version });
+}
+app.post('/api/manual-sales/entries', saveManualSale);
+app.put('/api/manual-sales/entries/:id', saveManualSale);
+
 app.get('/api/overview', async (req,res) => {
   try {
     const { from,to } = dates(req.query), key = `${from}:${to}`;
