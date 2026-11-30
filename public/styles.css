@@ -1230,3 +1230,18 @@ body {
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
+
+/* Keep existing summary charts within narrow phone layouts. */
+@media (max-width: 500px) {
+  .main .indicadores-donut-card { flex: 0 1 280px; min-width: 0; max-width: 100%; }
+  .main .units-grid { grid-template-columns: minmax(0, 1fr); }
+  .main .units-grid > * { min-width: 0; }
+  .main .ranking-row { grid-template-columns: 28px minmax(0, 1fr) 64px; gap: 10px; padding: 12px 10px; }
+  .main .ml-metrics-dashboard { scroll-margin-top: 180px; }
+  .main .charts-grid { grid-template-columns: minmax(0, 1fr); }
+  .main .chart-card, .main .units-chart-card { min-width: 0; max-width: 100%; overflow: hidden; }
+  .main canvas { max-width: 100%; }
+  .main .chart-header { flex-wrap: wrap; }
+  .main .ranking-header-right, .main .ranking-tabs { width: 100%; min-width: 0; }
+  .main .ranking-tab { flex: 1; padding: 5px 6px; white-space: normal; font-size: 10px; }
+}

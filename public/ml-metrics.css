@@ -177,4 +177,15 @@
   .ml-all-metrics {grid-template-columns:1fr;gap:22px}
   .ml-metric small {max-width:34ch}
 }
+@media(max-width:480px) {
+  .ml-cost-layout {grid-template-columns:1fr;gap:14px}
+  .ml-donut {width:130px;justify-self:center}
+  .ml-result-strip > div {min-width:0}
+  .ml-flow-ads {grid-template-columns:1fr;gap:9px;padding:14px 12px}
+  .ml-flow-ads .ml-flow-stage {display:flex;align-items:baseline;justify-content:space-between;gap:12px;text-align:left}
+  .ml-flow-ads .ml-flow-stage span {margin-top:0}
+  .ml-flow-ads .ml-flow-connector {display:flex;align-items:center;justify-content:center;gap:6px}
+  .ml-flow-ads .ml-flow-connector svg {transform:rotate(90deg);margin:0;width:14px;height:14px}
+  .ml-flow-ads .ml-flow-connector > span {margin:0;font-size:8px}
+}
 @media(prefers-reduced-motion:reduce) {.ml-metrics-dashboard * {transition:none!important}}
