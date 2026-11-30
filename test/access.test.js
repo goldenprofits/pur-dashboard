@@ -31,7 +31,7 @@ after(async () => {
 });
 
 test('anonymous visitors can open both dashboards and load metrics without login', async () => {
-  for (const route of ['/', '/mercadolibre', '/app.js', '/ml.js']) {
+  for (const route of ['/', '/mercadolibre', '/app.js', '/ml.js', '/dashboard-layout-state.js', '/dashboard-layout.js', '/dashboard-layout.css', '/vendor/sortable.min.js']) {
     const response = await fetch(base + route, { redirect: 'manual' });
     assert.equal(response.status, 200, route);
     assert.equal(response.headers.get('location'), null);

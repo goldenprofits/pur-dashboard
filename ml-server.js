@@ -150,7 +150,7 @@ app.post('/api/meta-snapshot', (req,res) => {
   } catch(e) { res.status(400).json({error:e.message}); }
 });
 app.get('/mercadolibre', (req,res) => res.sendFile(path.join(__dirname, 'public/ml.html')));
-for (const name of ['ml.css','ml.js','ml-metrics.js','ml-metrics.css','pur-logo.png']) app.get(`/${name}`, (req,res) => res.sendFile(path.join(__dirname,'public',name)));
+for (const name of ['ml.css','ml.js','ml-metrics.js','ml-metrics.css','pur-logo.png','dashboard-layout-state.js','dashboard-layout.js','dashboard-layout.css','vendor/sortable.min.js']) app.get(`/${name}`, (req,res) => res.sendFile(path.join(__dirname,'public',name)));
 app.use(legacyApp);
 app.use((req,res) => res.sendStatus(404));
 if (require.main === module) app.listen(process.env.PORT || 3000, '0.0.0.0', () => console.log('PÜR Mercado Libre dashboard ready'));

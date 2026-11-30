@@ -16,12 +16,15 @@
 
   window.renderMLMetricsState = (host, error) => {
     if (!host) return;
+    window.DashboardLayout?.prepare(host,error||'Actualizando el período seleccionado…');
     host.setAttribute('aria-busy', error ? 'false' : 'true');
     host.innerHTML = `<div class="ml-metrics-heading"><span class="ml-market-icon">${icon('market')}</span><div><h2>Mercado Libre · métricas y publicidad</h2><p role="status">${escape(error || 'Consultando el período seleccionado…')}</p></div></div>${error ? '' : '<div class="ml-vitals-grid ml-skeleton" aria-hidden="true">' + '<div><i></i><b></b><i></i></div>'.repeat(4) + '</div>'}`;
+    window.DashboardLayout?.refresh();
   };
 
   window.renderMLMetrics = (host, data, options = {}) => {
     if (!host) return;
+    window.DashboardLayout?.prepare(host);
     const p = data?.performance;
     if (!p) return window.renderMLMetricsState(host, 'Las métricas de este período todavía no están disponibles.');
     const a = p.advertising || {}, s = data.summary || {}, campaigns = p.campaigns || [];
@@ -69,7 +72,7 @@
       const m = c.performance || {};
       const hasGoal = valid(c.roas_target) && c.roas_target > 0 && valid(m.roas);
       const status = c.status === 'active' ? 'Activa' : c.status === 'paused' ? 'Pausada' : c.status || 'Estado pendiente';
-      return `<article class="ml-campaign-card"><div class="ml-campaign-heading"><h4>${escape(c.name)}</h4><span class="ml-status ${c.status === 'active' ? 'ml-status-active' : ''}">${escape(status)}</span></div><div class="ml-campaign-roas"><div><span>ROAS publicitario</span><strong>${escape(format(m.roas,'ratio'))}</strong></div><p>Objetivo <b>${escape(format(c.roas_target,'ratio'))}</b></p></div><div class="ml-goal-track" aria-hidden="true"><span style="width:${hasGoal ? width(m.roas,c.roas_target) : 0}%"></span></div>${bar('Gasto en Ads',m.spend,'spend')}${bar('Ingresos atribuidos',m.revenue,'revenue')}<div class="ml-campaign-stats"><div><strong>${escape(format(m.clicks))}</strong><span>Clics</span></div><div><strong>${escape(format(m.sales))}</strong><span>Ventas Ads</span></div><div><strong>${escape(format(m.cvr,'percent'))}</strong><span>Conversión Ads</span></div></div><p class="ml-campaign-budget">Promedio configurado <strong>${escape(format(c.daily_budget,'money'))} / día</strong></p></article>`;
+      return `<article class="ml-campaign-card" data-layout-key="campaign-${escape(c.id)}"><div class="ml-campaign-heading"><h4>${escape(c.name)}</h4><span class="ml-status ${c.status === 'active' ? 'ml-status-active' : ''}">${escape(status)}</span></div><div class="ml-campaign-roas"><div><span>ROAS publicitario</span><strong>${escape(format(m.roas,'ratio'))}</strong></div><p>Objetivo <b>${escape(format(c.roas_target,'ratio'))}</b></p></div><div class="ml-goal-track" aria-hidden="true"><span style="width:${hasGoal ? width(m.roas,c.roas_target) : 0}%"></span></div>${bar('Gasto en Ads',m.spend,'spend')}${bar('Ingresos atribuidos',m.revenue,'revenue')}<div class="ml-campaign-stats"><div><strong>${escape(format(m.clicks))}</strong><span>Clics</span></div><div><strong>${escape(format(m.sales))}</strong><span>Ventas Ads</span></div><div><strong>${escape(format(m.cvr,'percent'))}</strong><span>Conversión Ads</span></div></div><p class="ml-campaign-budget">Promedio configurado <strong>${escape(format(c.daily_budget,'money'))} / día</strong></p></article>`;
     };
     const tableRows = campaigns.map(c => {
       const m = c.performance || {};
@@ -140,5 +143,6 @@
       <details class="ml-metrics-disclosure" data-ml-detail="campaigns"${open('campaigns')}><summary>Comparar métricas de campañas <span>Costos, conversión y competitividad</span>${icon('chevron')}</summary><p class="ml-metrics-caption">Estado y presupuesto actuales; resultados del período seleccionado. El presupuesto es un promedio configurado, no dinero gastado.</p><div class="ml-metrics-table" tabindex="0" role="region" aria-label="Comparativo completo de campañas"><table><thead><tr><th scope="col">Campaña / estado</th><th scope="col">Presupuesto diario</th><th scope="col">ROAS objetivo</th><th scope="col">Gasto</th><th scope="col">Ingresos Ads</th><th scope="col">ROAS</th><th scope="col">ACOS</th><th scope="col">Clics</th><th scope="col">CTR</th><th scope="col">Conversión Ads</th><th scope="col">CPC</th><th scope="col">Costo por venta</th><th scope="col">Imp. ganadas</th><th scope="col">Perdidas por ranking</th><th scope="col">Perdidas por presupuesto</th></tr></thead><tbody>${tableRows || '<tr><td colspan="15">Sin campañas disponibles.</td></tr>'}</tbody></table></div></details>
       <details class="ml-metrics-disclosure" data-ml-detail="notes"${open('notes')}><summary>Cómo leer estos datos ${icon('chevron')}</summary><div class="ml-metrics-notes"><p>${escape(p.scope)}</p><p>${escape(p.traffic_note)}</p><p>${escape(p.attribution_note)} El ROAS total ML incluye ventas orgánicas: no demuestra que todas las ventas sean causadas por los anuncios. ROAS y ROI son métricas distintas.</p><p>“Pendiente” indica que falta un dato o que el denominador es cero. Los costos vigentes de mercadería se aplican al período consultado.</p></div></details>`;
     host.setAttribute('aria-busy','false');
+    window.DashboardLayout?.refresh(host);
   };
 })();

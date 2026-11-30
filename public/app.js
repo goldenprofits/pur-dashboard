@@ -43,6 +43,9 @@ let dashData        = null;     // última respuesta de /api/dashboard
 let metaData        = null;     // última respuesta de /api/meta
 let mlData          = null;     // última respuesta de /api/mercadolibre
 let mlRequestVersion = 0;
+let tnRequestVersion = 0;
+let metaRequestVersion = 0;
+const tnVisible = () => window.DashboardLayout?.tnVisible() === true;
 let currency        = 'ARS';   // moneda nativa de TN
 let charts          = {};
 let appConfig       = { comision_promedio: 0.05, plan_tienda_nube: 24999 };
@@ -194,6 +197,10 @@ function getPresetDateRange(preset) {
 
 // ─── Init ─────────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
+  document.addEventListener('dashboard:channelschange', () => loadDashboard());
+  document.addEventListener('dashboard:layoutchange', () => requestAnimationFrame(() => {
+    Object.values(charts).forEach(chart => { if (chart?.canvas?.isConnected) chart.resize(); });
+  }));
   fetch('/api/access').then(r => r.ok ? r.json() : null).then(access => {
     if (access?.can_view_crm) el('crmLink').style.display = '';
   }).catch(() => {});
@@ -320,9 +327,7 @@ function rerenderAll() {
   if (dashData && mlData) {
     renderUnitsCompare();
   }
-  if (dashData && metaData) {
-    renderRentabilidad();
-  }
+  renderRentabilidad();
   if (dashData || mlData) renderRentabilidadPorCanal();
   if (dashData || mlData) {
     renderIndicadoresClave();
@@ -356,27 +361,34 @@ async function loadFx() {
 
 // ─── Data Loading ─────────────────────────────────────────────────────────────
 async function loadDashboard() {
-  await Promise.all([loadFx(), loadConfig()]);
-  loadMeta();       // corre en paralelo con su propio estado
-  loadML();         // corre en paralelo con su propio estado
+  const version=++tnRequestVersion;
+  mlRequestVersion++;metaRequestVersion++;
+  dashData=null;metaData=null;mlData=null;
+  window.DashboardLayout?.setLoading('tn',tnVisible());
   showLoading();
-
+  await Promise.all([loadFx(),loadConfig()]);
+  if(version!==tnRequestVersion)return;
+  loadMeta();
+  loadML();
+  if(!tnVisible()) {
+    window.DashboardLayout?.setLoading('tn',false);
+    return;
+  }
   try {
-    let url;
-    if (currentPeriod === 'custom' && customDateFrom && customDateTo) {
-      url = `/api/dashboard?date_from=${customDateFrom}&date_to=${customDateTo}`;
-    } else {
-      url = `/api/dashboard?period=${currentPeriod}`;
-    }
-    const resp = await fetch(url);
-    if (!resp.ok) throw new Error(apiError(await resp.json(), resp.status));
-    dashData = await resp.json();
-    currency = dashData.currency || 'ARS';
-    renderDashboard(dashData);
-    showContent();
-  } catch (err) {
-    dashData = null;
-    showError(err.message);
+    const url=currentPeriod==='custom'&&customDateFrom&&customDateTo
+      ? `/api/dashboard?date_from=${customDateFrom}&date_to=${customDateTo}`
+      : `/api/dashboard?period=${currentPeriod}`;
+    const resp=await fetch(url);
+    if(!resp.ok)throw new Error(apiError(await resp.json(),resp.status));
+    const result=await resp.json();
+    if(version!==tnRequestVersion||!tnVisible())return;
+    dashData=result;currency=dashData.currency||'ARS';
+    renderDashboard(dashData);showContent();
+  } catch(err) {
+    if(version!==tnRequestVersion||!tnVisible())return;
+    dashData=null;showError(err.message);
+  } finally {
+    if(version===tnRequestVersion)window.DashboardLayout?.setLoading('tn',false);
   }
 }
 
@@ -648,6 +660,7 @@ function getRankingProducts(source) {
 }
 
 function updateRanking(source) {
+  if(!tnVisible())source='ml';
   rankingView = source;
   document.querySelectorAll('.ranking-tab').forEach(t => {
     t.classList.toggle('ranking-tab--active', t.dataset.source === source);
@@ -801,7 +814,50 @@ function renderOrdersTable(orders) {
 }
 
 // ─── Rentabilidad ─────────────────────────────────────────────────────────────
+const profitCopy=new Map();
+let profitTitleOriginal=null;
+function setProfitScope(mlOnly) {
+  const title=document.querySelector('#profitSection .profit-title');
+  if(profitTitleOriginal===null)profitTitleOriginal=title.textContent;
+  title.textContent=mlOnly?'Rentabilidad · Mercado Libre':profitTitleOriginal;
+  const labels={profRevenue:'Ingresos Mercado Libre',profAds:'Publicidad Mercado Libre',profComision:'Comisiones ML',profShipping:'Envíos Mercado Libre',profCogs:'Costo de mercadería',profGain:'Resultado operativo ML',profRoas:'ROAS total ML',profMargin:'Margen operativo ML',profCac:'Publicidad por orden',profRevUnit:'Ingreso por unidad',profGainUnit:'Resultado por unidad',profCostUnit:'Costo total por unidad'};
+  Object.entries(labels).forEach(([id,text])=>{
+    const card=el(id)?.closest('.profit-card');if(!card)return;
+    const label=card.querySelector('.profit-label'),note=card.querySelector('.profit-note');
+    if(!profitCopy.has(id))profitCopy.set(id,{label:label.textContent,note:note?.textContent||''});
+    label.textContent=mlOnly?text:profitCopy.get(id).label;
+    if(!mlOnly&&note)note.textContent=profitCopy.get(id).note;
+  });
+}
+function renderMLOnlyProfit() {
+  const p=mlData?.performance,s=mlData?.summary;
+  const known=value=>typeof value==='number'&&Number.isFinite(value);
+  const monetary=(id,value)=>{el(id).textContent=known(value)?fmtMoney(value):'Pendiente';};
+  const perUnit=value=>known(value)&&known(p?.units)&&p.units>0?value/p.units:null;
+  const values={profRevenue:p?.revenue,profAds:p?.advertising?.spend,profComision:s?.comisiones_ml,profShipping:s?.shipping_cost,profCogs:s?.cogs_calculado,profGain:p?.profit,profCac:p?.ad_spend_per_order,profRevUnit:perUnit(p?.revenue),profGainUnit:p?.profit_per_unit,profCostUnit:perUnit(p?.costs)};
+  Object.entries(values).forEach(([id,value])=>monetary(id,value));
+  el('profRoas').textContent=known(p?.roas_total)?`${p.roas_total.toLocaleString('es-AR',{maximumFractionDigits:2})}x`:'Pendiente';
+  el('profMargin').textContent=known(p?.margin)?`${p.margin.toLocaleString('es-AR',{maximumFractionDigits:2})}%`:'Pendiente';
+  el('profitSubtitle').textContent='Solo Mercado Libre · publicidad, comisiones, mercadería y envío incluidos';
+  el('profRevenue').closest('.profit-card').querySelector('.profit-note').textContent='Ventas pagadas del canal seleccionado';
+  el('profAdsNote').textContent='Gasto efectivo de Mercado Ads';
+  el('profComisionNote').textContent='Comisiones reales por venta';
+  el('profShippingNote').textContent='Costo verificado de Mercado Envíos';
+  el('profCogsNote').textContent=known(p?.units)?`${fmtNumber(p.units)} unidades · costos vigentes confirmados`:'Esperando costos del período';
+  el('profGainNote').textContent=known(p?.profit)?'Antes de impuestos, Full y gastos no cargados':(s?.missing||[]).join(' ')||'Esperando datos de Mercado Libre';
+  el('profRoas').closest('.profit-card').querySelector('.profit-note').textContent='Ventas totales ML / publicidad; incluye orgánico';
+  el('profMargin').closest('.profit-card').querySelector('.profit-note').textContent='Resultado operativo / ventas ML';
+  el('profCac').closest('.profit-card').querySelector('.profit-note').textContent='Publicidad ML / órdenes pagadas ML';
+  el('profitBadge').textContent=known(p?.margin)?`Margen ${p.margin.toLocaleString('es-AR',{maximumFractionDigits:1})}%`:'Pendiente';
+  el('profitBadge').className='profit-badge'+(known(p?.profit)?p.profit<0?' negative':' positive':'');
+  el('profitGainCard').classList.toggle('negative',known(p?.profit)&&p.profit<0);
+  el('profGainUnitCard').classList.toggle('negative',known(p?.profit_per_unit)&&p.profit_per_unit<0);
+  el('profitSection').style.display='block';
+}
 function renderRentabilidad() {
+  setProfitScope(!tnVisible());
+  if(!tnVisible())return renderMLOnlyProfit();
+
   if (!dashData || !metaData || !mlData || mlData.summary.profit === null) {
     ['profRevenue','profAds','profComision','profPlan','profShipping','profCogs','profGain','profRoas','profMargin','profCac','profRevUnit','profGainUnit','profCostUnit'].forEach(id => el(id).textContent = '—');
     el('profGain').textContent = 'Pendiente';
@@ -956,6 +1012,7 @@ function renderRentabilidad() {
 // ─── Rentabilidad por Canal ───────────────────────────────────────────────────
 function renderRentabilidadPorCanal() {
   if (!dashData && !mlData) return;
+  document.querySelector('#rentabilidadCanalSection .profit-subtitle').textContent=tnVisible()?'Desglose de resultados · Tienda Nube y Mercado Libre':'Mercado Libre · resultado después de publicidad y costos';
 
   const fmt = displayCurrency === 'USD'
     ? fmtRawUSD
@@ -1046,7 +1103,10 @@ function renderIndicadoresClave() {
   }
 
   // Costo por unidad vendida
-  if (metaData && dashData && mlData && mlData.advertising?.available) {
+  if(!tnVisible()) {
+    const spend=mlData?.performance?.advertising?.spend,units=mlData?.performance?.units;
+    el('indCostPerUnit').textContent=Number.isFinite(spend)&&Number.isFinite(units)&&units>0?fmtMoney(spend/units):'Pendiente';
+  } else if (metaData && dashData && mlData && mlData.advertising?.available) {
     const spend     = metaData.summary.spend || 0;
     const unitsTN   = dashData.summary.units_sold || 0;
     const unitsML   = mlData ? mlData.summary.units_sold : 0;
@@ -1150,6 +1210,8 @@ function renderRevenueChannelChart() {
 
 // ─── Meta Ads ─────────────────────────────────────────────────────────────────
 async function loadMeta() {
+  const version=++metaRequestVersion;
+  window.DashboardLayout?.setLoading('meta',true);
   el('metaLoadingState').style.display = 'flex';
   el('metaErrorState').style.display   = 'none';
   el('metaContent').style.display      = 'none';
@@ -1163,7 +1225,9 @@ async function loadMeta() {
     }
     const resp = await fetch(url);
     if (!resp.ok) throw new Error(apiError(await resp.json(), resp.status));
-    metaData = await resp.json();
+    const result=await resp.json();
+    if(version!==metaRequestVersion)return;
+    metaData=result;
     renderMeta(metaData);
     el('metaLoadingState').style.display = 'none';
     el('metaContent').style.display      = 'block';
@@ -1171,11 +1235,14 @@ async function loadMeta() {
     if (dashData || mlData) renderRentabilidadPorCanal();
     if (dashData) renderIndicadoresClave();
   } catch (err) {
+    if(version!==metaRequestVersion)return;
     metaData = null;
     tryRenderRentabilidad();
     el('metaLoadingState').style.display = 'none';
     el('metaErrorState').style.display   = 'flex';
     el('metaErrorMessage').textContent   = err.message;
+  } finally {
+    if(version===metaRequestVersion)window.DashboardLayout?.setLoading('meta',false);
   }
 }
 
@@ -1522,6 +1589,9 @@ function renderMLSalesChart(chart, period, dateFrom, dateTo) {
 // ─── Mercado Libre ────────────────────────────────────────────────────────────
 async function loadML() {
   const version = ++mlRequestVersion;
+  mlData=null;
+  window.DashboardLayout?.setLoading('ml',true);
+  if(!tnVisible())renderRentabilidad();
   window.renderMLMetricsState(el('mlMetricsOverview'));
   el('mlLoadingState').style.display = 'flex';
   el('mlErrorState').style.display   = 'none';
@@ -1553,6 +1623,10 @@ async function loadML() {
     el('mlLoadingState').style.display = 'none';
     el('mlErrorState').style.display   = 'flex';
     el('mlErrorMessage').textContent   = err.message;
+    el('dashboardContent').style.display='block';
+    el('loadingState').style.display='none';
+  } finally {
+    if(version===mlRequestVersion)window.DashboardLayout?.setLoading('ml',false);
   }
 }
 
@@ -1639,6 +1713,7 @@ function showContent() {
     renderIndicadoresClave();
     updateRanking(rankingView);
   }
+  window.DashboardLayout?.refresh();
 }
 
 function tryRenderRentabilidad() {
@@ -1649,6 +1724,7 @@ function tryRenderRentabilidad() {
     renderIndicadoresClave();
     updateRanking(rankingView);
   }
+  window.DashboardLayout?.refresh();
 }
 
 function showError(msg) {
