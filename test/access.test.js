@@ -66,6 +66,17 @@ test('public access cannot change costs, import financial data or expose custome
   assert.equal(fs.existsSync(path.join(dataDir, 'settings.json')), false);
 });
 
+test('the finance tab embeds the live application without bypassing its login', async () => {
+  const dashboard = await (await fetch(base + '/')).text();
+  assert.match(dashboard, /href="\/finanzas"[^>]*>Control financiero<\/a>/);
+  const finance = await fetch(base + '/finanzas', { redirect: 'manual' });
+  assert.equal(finance.status, 200);
+  assert.match(finance.headers.get('content-security-policy'), /frame-src https:\/\/pur-control-production\.up\.railway\.app;/);
+  const page = await finance.text();
+  assert.match(page, /<iframe\s+title="PÜR Control"\s+src="https:\/\/pur-control-production\.up\.railway\.app\/"/);
+  assert.match(page, /<a href="\/"[^>]*>Ventas<\/a>/);
+});
+
 test('existing maintenance sessions still support authorized cost updates', async () => {
   const login = await fetch(base + '/login', {
     method: 'POST', redirect: 'manual',

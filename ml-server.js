@@ -205,6 +205,18 @@ app.post('/api/meta-snapshot', (req,res) => {
   } catch(e) { res.status(400).json({error:e.message}); }
 });
 app.get('/mercadolibre', (req,res) => res.sendFile(path.join(__dirname, 'public/ml.html')));
+app.get(['/finanzas', '/finanzas.html'], (req, res) => {
+  res.set('Content-Security-Policy', [
+    "default-src 'none'",
+    "style-src 'self'",
+    "img-src 'self'",
+    'frame-src https://pur-control-production.up.railway.app',
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "form-action 'none'"
+  ].join('; '));
+  res.sendFile(path.join(__dirname, 'public/finanzas.html'));
+});
 for (const name of ['ml.css','ml.js','ml-metrics.js','ml-metrics.css','pur-logo.png','dashboard-layout-state.js','dashboard-layout.js','dashboard-layout.css','vendor/sortable.min.js']) app.get(`/${name}`, (req,res) => res.sendFile(path.join(__dirname,'public',name)));
 app.use(legacyApp);
 app.use((req,res) => res.sendStatus(404));
