@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { createHmac } = require('node:crypto');
 const { arDate } = require('../lib/ledger');
 
 // Isolate storage and stub the provider: never refresh production ML tokens.
@@ -64,6 +65,17 @@ test('public access cannot change costs, import financial data or expose custome
   const crossOrigin = await fetch(base + '/api/refresh', { method: 'POST', headers: { Origin: 'https://other.example' } });
   assert.equal(crossOrigin.status, 403);
   assert.equal(fs.existsSync(path.join(dataDir, 'settings.json')), false);
+});
+
+test('the dashboard backup requires a scoped service key and excludes provider credentials', async () => {
+  const url = base + '/api/internal/backup';
+  assert.equal((await fetch(url)).status, 403);
+  const key = createHmac('sha256', process.env.SESSION_SECRET).update('pur-service-v1:dashboard-backup').digest('hex');
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${key}` } });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.deepEqual(Object.keys(data.data).sort(), ['annual-review.json', 'manual-sales.json', 'meta-snapshot.json', 'settings.json']);
+  assert.deepEqual(data.data['manual-sales.json'], []);
 });
 
 test('the finance tab embeds the live application without bypassing its login', async () => {

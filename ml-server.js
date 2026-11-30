@@ -9,6 +9,7 @@ const { performance } = require('./lib/performance');
 const { validateReview } = require('./lib/annual-review');
 const { validateSnapshot } = require('./lib/meta-recovery');
 const { isSaleId, validDate, validateSale, summarizeSales } = require('./lib/manual-sales');
+const { equal, serviceAuthorized } = require('./lib/access-credentials');
 const legacyApp = require('./server');
 const app = express();
 app.set('trust proxy', 1);
@@ -20,7 +21,6 @@ const secret = process.env.SESSION_SECRET;
 if (!password || !secret) throw new Error('Configurar DASHBOARD_PASSWORD y SESSION_SECRET antes de iniciar.');
 const attempts = new Map();
 function sign(s) { return crypto.createHmac('sha256', secret).update(s).digest('hex'); }
-function equal(a, b) { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x,y); }
 function authenticated(req) {
   const token = (req.headers.cookie || '').split('; ').find(c => c.startsWith('pur_session='))?.slice(12);
   if (!token) return false;
@@ -77,6 +77,20 @@ function dates(query) {
 }
 
 const salesFile = 'manual-sales.json';
+app.get('/api/internal/backup', (req, res) => {
+  if (!serviceAuthorized(req, secret, 'dashboard-backup')) return res.sendStatus(403);
+  res.json({
+    version: 1,
+    captured_at: new Date().toISOString(),
+    commit: process.env.RAILWAY_GIT_COMMIT_SHA || null,
+    data: {
+      'manual-sales.json': store.read(salesFile, []),
+      'settings.json': settings,
+      'annual-review.json': store.read('annual-review.json', null),
+      'meta-snapshot.json': store.read('meta-snapshot.json', null)
+    }
+  });
+});
 app.get('/api/manual-sales/summary', (req, res) => {
   let range;
   try { range = dates(req.query); }
