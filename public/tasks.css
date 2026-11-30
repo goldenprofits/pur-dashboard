@@ -1,0 +1,109 @@
+.task-page {
+  max-width: 1440px;
+  padding: 26px 24px 56px;
+  margin: 0 auto;
+}
+.task-heading, .task-column-heading, .task-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.task-heading h1 { font-size: 25px; letter-spacing: -.03em; }
+.task-button {
+  justify-self: start;
+  padding: 8px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  background: var(--bg-card);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.task-button:hover { border-color: var(--primary-light); }
+.task-primary { border-color: var(--primary); background: var(--primary); color: white; }
+.task-button:disabled { opacity: .5; cursor: default; }
+.task-search, .task-form label { display: grid; gap: 5px; color: var(--text-muted); font-size: 12px; }
+.task-search { width: min(100%, 360px); margin-top: 18px; }
+.task-search input, .task-form :is(input, textarea, select) {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--bg);
+  color-scheme: dark;
+  font: inherit;
+  font-size: 14px;
+}
+.task-form textarea { resize: vertical; }
+.task-page :focus-visible, .task-dialog :focus-visible { outline: 2px solid var(--primary-light); outline-offset: 3px; }
+.task-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+.task-board[hidden] { display: none; }
+.task-status { margin: 8px 0; min-height: 1em; color: var(--text-muted); font-size: 12px; }
+.task-status:empty { display: none; }
+.task-status[data-error=true] { color: #ff879b; }
+.task-column { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-card); }
+.task-column h2 { font-size: 14px; }
+.task-column [data-count] { padding: 2px 8px; border-radius: 10px; background: var(--bg); color: var(--text-muted); font-size: 11px; }
+.task-column[data-state=in_progress] .task-column-heading h2 { color: #b894ff; }
+.task-column[data-state=done] .task-column-heading h2 { color: #6be5bb; }
+.task-list { display: grid; gap: 8px; margin-top: 12px; }
+.task-list > p { padding: 10px 2px; color: var(--text-muted); font-size: 12px; }
+.task-item {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  cursor: pointer;
+}
+.task-item:hover { border-color: var(--primary-light); }
+.task-item strong { font-size: 13px; }
+.task-item .task-preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.task-meta { display: flex; flex-wrap: wrap; gap: 5px 10px; color: var(--text-muted); font-size: 11px; }
+.task-meta .task-high, .task-meta time[data-overdue] { color: #ffbe74; }
+.task-dialog {
+  width: min(100% - 24px, 625px);
+  max-height: 90dvh;
+  margin: auto;
+  padding: 20px;
+  border: 1px solid var(--border-light);
+  border-radius: 14px;
+  background: var(--bg-card);
+  color: var(--text);
+  overflow: auto;
+}
+.task-dialog::backdrop { background: #070911bb; }
+.task-dialog h2 { font-size: 18px; }
+.task-dialog-header { margin-bottom: 14px; }
+.task-form { display: grid; gap: 11px; }
+.task-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.task-follow-up { border-top: 1px solid var(--border-light); margin-top: 18px; padding-top: 14px; }
+.task-follow-up h3 { margin-bottom: 10px; font-size: 14px; }
+.task-timeline { display: grid; gap: 8px; list-style: none; margin-top: 12px; }
+.task-timeline li { padding: 9px 10px; border-radius: 8px; background: var(--bg); overflow-wrap: anywhere; }
+.task-timeline small { display: block; color: var(--text-muted); font-size: 11px; }
+.task-timeline p { white-space: pre-wrap; font-size: 13px; }
+@media (max-width: 760px) {
+  .task-page { padding-inline: 14px; }
+  .task-board { grid-template-columns: minmax(0, 1fr); }
+  body .finance-header .finance-nav { flex-wrap: wrap; }
+}

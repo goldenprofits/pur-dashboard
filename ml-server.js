@@ -11,6 +11,8 @@ const { validateSnapshot } = require('./lib/meta-recovery');
 const { isSaleId, validDate, validateSale, summarizeSales } = require('./lib/manual-sales');
 const { equal, serviceAuthorized } = require('./lib/access-credentials');
 const { getDevice, mountTeamRoutes } = require('./lib/team-access');
+const tasks = require('./lib/tasks');
+const { createFullStock } = require('./lib/full-stock');
 const legacyApp = require('./server');
 const app = express();
 app.set('trust proxy', 1);
@@ -51,6 +53,10 @@ app.use((req,res,next) => {
   const read = req.method === 'GET' || req.method === 'HEAD';
   const crm = /^\/(?:api\/)?crm(?:[/.]|$)/i.test(req.path);
   const salesEntries = /^\/api\/manual-sales\/entries(?:\/|$)/i.test(req.path);
+  if (/^\/api\/tasks(?:\/|$)/i.test(req.path)) {
+    if (req.teamDevice || req.canViewCustomerNames) return next();
+    return res.status(403).json({ error: 'El tablero se ve desde los navegadores habilitados para el equipo.' });
+  }
   if ((read && !crm && !salesEntries) || (req.method === 'POST' && req.path === '/api/refresh')) return next();
   if (req.canViewCustomerNames) return next();
   if (req.teamDevice && salesEntries && (read || ['POST', 'PUT'].includes(req.method))) return next();
@@ -58,6 +64,10 @@ app.use((req,res,next) => {
   if (req.path.startsWith('/api/')) return res.status(403).json({ error: 'El dashboard permite consultar los datos. Esta acción requiere acceso de administración.' });
   return res.redirect('/');
 });
+app.use('/api/tasks', tasks.router());
+app.get(['/tareas', '/tareas.html'], accessScreen('tasks.html'));
+const fullStock = createFullStock(ml, () => process.env.ML_USER_ID);
+app.get('/api/full-stock', async (req, res) => res.json(await fullStock()));
 app.get('/api/access', (req,res) => res.json({
   can_edit_costs: authenticated(req), can_view_crm: authenticated(req), can_manage_team: req.teamDevice?.role === 'owner'
 }));
@@ -86,6 +96,7 @@ app.get('/api/internal/backup', (req, res) => {
     commit: process.env.RAILWAY_GIT_COMMIT_SHA || null,
     data: {
       'manual-sales.json': store.read(salesFile, []),
+      'tasks.json': tasks.readTasks(),
       'settings.json': settings,
       'annual-review.json': store.read('annual-review.json', null),
       'meta-snapshot.json': store.read('meta-snapshot.json', null)

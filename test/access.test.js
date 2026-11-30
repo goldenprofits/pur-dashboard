@@ -82,8 +82,9 @@ test('the dashboard backup requires a scoped service key and excludes provider c
   const response = await fetch(url, { headers: { Authorization: `Bearer ${key}` } });
   assert.equal(response.status, 200);
   const data = await response.json();
-  assert.deepEqual(Object.keys(data.data).sort(), ['annual-review.json', 'manual-sales.json', 'meta-snapshot.json', 'settings.json']);
+  assert.deepEqual(Object.keys(data.data).sort(), ['annual-review.json', 'manual-sales.json', 'meta-snapshot.json', 'settings.json', 'tasks.json']);
   assert.deepEqual(data.data['manual-sales.json'], []);
+  assert.deepEqual(data.data['tasks.json'], []);
 });
 
 test('the finance tab embeds the live application without bypassing its login', async () => {

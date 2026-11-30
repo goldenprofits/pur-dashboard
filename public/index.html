@@ -18,6 +18,8 @@
   <script src="/dashboard-layout.js?v=20261130-sales" defer></script>
   <link rel="stylesheet" href="/manual-sales.css?v=2" />
   <script src="/manual-sales.js?v=4" defer></script>
+  <link rel="stylesheet" href="/full-stock.css?v=1" />
+  <script src="/full-stock.js?v=1" defer></script>
 </head>
 <body data-tn-visible="false">
   <!-- Header -->
@@ -32,6 +34,7 @@
       </a>
       <button type="button" class="edit-panel-btn" data-manual-sales-open aria-haspopup="dialog">Ventas manuales</button>
       <a href="/finanzas" class="section-tab">Control financiero</a>
+      <a href="/tareas" class="section-tab">Tareas</a>
       <a href="/equipo" class="section-tab" id="teamLink" style="display:none">Equipo</a>
       <button type="button" id="editPanelBtn" class="edit-panel-btn" aria-expanded="false" aria-controls="layoutEditor"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m16 3 5 5-12 12-6 1 1-6L16 3ZM13 6l5 5"/></svg><span>Editar panel</span></button>
     </div>
@@ -83,6 +86,32 @@
     <!-- Dashboard content -->
     <div id="dashboardContent" style="display:none">
       <section id="favoritesSection" class="layout-favorites" data-layout-title="Mi panel al inicio" data-layout-empty="true"><div class="layout-favorites-heading"><h2>Mi panel</h2><p>Tus tarjetas y gráficos elegidos.</p></div><div id="pinnedCards" class="layout-pinned-cards"></div><div id="pinnedWidgets" class="layout-pinned-widgets"></div></section>
+      <section class="profit-section full-stock" id="fullStock">
+        <div class="full-stock-header">
+          <div>
+            <h2 class="profit-title">Stock Full · Mercado Libre</h2>
+            <p class="profit-subtitle" id="fullStockStatus" role="status">Consultando stock de Full…</p>
+          </div>
+          <button type="button" id="fullStockRefresh" class="sales-secondary">Actualizar stock</button>
+        </div>
+        <div id="fullStockAlert" class="full-stock-alert" role="status" hidden>
+          <strong>Reponer pasta dental en Full</strong>
+          <p id="fullStockAlertText"></p>
+        </div>
+        <div class="full-stock-numbers">
+          <div><strong id="fullTotal">—</strong><span>Unidades disponibles en Full</span></div>
+          <div><strong id="fullPasta">—</strong><span>Pastas disponibles</span></div>
+        </div>
+        <details id="fullStockDetail" class="full-stock-detail" hidden>
+          <summary>Ver stock por producto</summary>
+          <div class="full-stock-scroll">
+            <table>
+              <thead><tr><th scope="col">Producto</th><th scope="col">Disponibles</th><th scope="col">No disponibles</th></tr></thead>
+              <tbody id="fullStockRows"></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
       <section class="profit-section sales-overview" id="salesOverview">
         <div class="profit-header">
           <div>

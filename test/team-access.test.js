@@ -57,6 +57,8 @@ test('PÜR opens directly and enabled devices can record sales without a passwor
   assert.equal(finance.headers.get('location'), null);
   assert.equal((await send('/acceso')).status, 200);
   assert.equal((await send('/api/manual-sales/summary')).status, 200);
+  assert.equal((await send('/tareas')).status, 200);
+  assert.equal((await send('/api/tasks')).status, 403);
   assert.equal((await send('/login', { method: 'POST', body: {} })).status, 410);
   assert.equal((await send('/api/overview', { auth: key('jarvis-read') })).status, 200);
   assert.equal((await send('/api/internal/backup', { auth: key('jarvis-read') })).status, 403);
@@ -81,8 +83,29 @@ test('PÜR opens directly and enabled devices can record sales without a passwor
   const sale = { id: randomUUID(), channel: 'wholesale', date: arDate(new Date().toISOString()),
     customer: 'Cliente de prueba', items: [{ product: 'Pasta', units: 2 }], revenue: 1000 };
   assert.equal((await send('/api/manual-sales/entries', { method: 'POST', body: sale, cookie: member })).status, 201);
+  const draft = { id: randomUUID(), title: 'Preparar el próximo envío', priority: 'high', status: 'pending', due: '2026-12-02' };
+  assert.equal((await send('/api/tasks', { method: 'POST', body: draft })).status, 403);
+  const created = await send('/api/tasks', { method: 'POST', body: draft, cookie: member });
+  assert.equal(created.status, 201);
+  const task = await created.json();
+  const note = { id: randomUUID(), content: 'Contar las cajas antes de despachar' };
+  const added = await send('/api/tasks/' + task.id + '/notes', { method: 'POST', body: note, cookie: member });
+  assert.equal(added.status, 201);
+  assert.equal((await send('/api/tasks/' + task.id + '/notes', { method: 'POST', body: note, cookie: member })).status, 200);
+  const moved = await send('/api/tasks/' + task.id, {
+    method: 'PUT', body: { ...draft, status: 'in_progress', version: task.version }, cookie: owner
+  });
+  assert.equal(moved.status, 200);
+  const updatedTask = await moved.json();
+  assert.deepEqual(updatedTask.activity.map(event => event.status), ['in_progress']);
+  assert.deepEqual(updatedTask.notes.map(event => event.content), [note.content]);
+  assert.equal((await send('/api/tasks/' + task.id, {
+    method: 'PUT', body: { ...draft, status: 'done', version: task.version }, cookie: owner
+  })).status, 409);
+  assert.equal((await (await send('/api/tasks', { cookie: member })).json()).tasks[0].status, 'in_progress');
   const { devices } = await (await send('/api/team/devices', { cookie: owner })).json();
   const id = devices.find(device => device.label === 'Miembro').id;
   assert.equal((await send('/api/team/devices/' + id, { method: 'DELETE', cookie: owner })).status, 200);
   assert.equal((await send('/api/manual-sales/entries', { cookie: member })).status, 403);
+  assert.equal((await send('/api/tasks', { cookie: member })).status, 403);
 });

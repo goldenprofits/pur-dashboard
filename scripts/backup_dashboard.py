@@ -17,7 +17,8 @@ REPO = Path(__file__).resolve().parents[1]
 DESTINATION = REPO.parent / "Respaldos del dashboard"
 ACCESS = Path.home() / ".codex/private/pur-dashboard-restore/dashboard-access.json"
 SOURCE = "https://pur-dashboard-production.up.railway.app/api/internal/backup"
-FILES = {"manual-sales.json", "settings.json", "annual-review.json", "meta-snapshot.json"}
+LEGACY_FILES = {"manual-sales.json", "settings.json", "annual-review.json", "meta-snapshot.json"}
+FILES = LEGACY_FILES | {"tasks.json"}
 
 
 def fetch_snapshot():
@@ -29,6 +30,8 @@ def fetch_snapshot():
         raise ValueError("La respuesta no tiene el formato de respaldo esperado.")
     if not isinstance(snapshot["data"]["manual-sales.json"], list):
         raise ValueError("Falta un registro válido de ventas manuales.")
+    if not isinstance(snapshot["data"]["tasks.json"], list):
+        raise ValueError("Falta un tablero de tareas válido.")
     return snapshot
 
 
@@ -37,7 +40,7 @@ def verify(path):
         if archive.testzip() or "codigo-dashboard.zip" not in archive.namelist():
             raise ValueError("No se pudo verificar el ZIP del respaldo.")
         snapshot = json.loads(archive.read("datos-dashboard.json"))
-        if set(snapshot.get("data", {})) != FILES:
+        if set(snapshot.get("data", {})) not in (FILES, LEGACY_FILES):
             raise ValueError("Al respaldo le faltan archivos de datos.")
 
 
