@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PÜR Nootropics — Dashboard</title>
+  <link rel="icon" href="/favicon.ico?v=pur1" sizes="any">
+  <link rel="icon" href="/pur-isotipo.png?v=pur1" type="image/png" media="(prefers-color-scheme: dark)">
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
@@ -14,8 +16,8 @@
   <script src="/dashboard-layout-state.js?v=20261130-layout" defer></script>
   <script src="/vendor/sortable.min.js?v=1.15.7" defer></script>
   <script src="/dashboard-layout.js?v=20261130-sales" defer></script>
-  <link rel="stylesheet" href="/manual-sales.css?v=1" />
-  <script src="/manual-sales.js?v=1" defer></script>
+  <link rel="stylesheet" href="/manual-sales.css?v=2" />
+  <script src="/manual-sales.js?v=2" defer></script>
 </head>
 <body data-tn-visible="false">
   <!-- Header -->
@@ -86,7 +88,10 @@
             <h2 class="profit-title">Ventas generales</h2>
             <p class="profit-subtitle" id="salesRange">Período seleccionado</p>
           </div>
-          <button type="button" class="sales-button" data-manual-sales-open aria-haspopup="dialog">Registrar venta</button>
+          <div class="sales-overview-actions">
+            <button type="button" class="sales-secondary" data-manual-sales-open="wholesale" aria-haspopup="dialog">Mayorista</button>
+            <button type="button" class="sales-button" data-manual-sales-open aria-haspopup="dialog">Registrar venta</button>
+          </div>
         </div>
         <div class="sales-kpis" id="salesKpis">
           <div class="profit-card"><p class="profit-label">Ingresos totales</p><p class="profit-value" id="salesRevenue">—</p><p class="profit-note" id="salesCoverage">Cargando canales</p></div>
@@ -947,7 +952,7 @@
       <form id="salesEntry" class="sales-form">
         <h3 id="salesEntryTitle">Registrar venta</h3>
         <div class="sales-fields">
-          <label>Canal <select name="channel"><option value="wholesale">Mayorista</option><option value="direct">Venta directa</option></select></label>
+          <label id="salesChannelField">Canal <select name="channel"><option value="wholesale">Mayorista</option><option value="direct">Venta directa</option></select></label>
           <label>Fecha <input name="date" type="date" required /></label>
         </div>
         <label>Cliente o comercio <input name="customer" maxlength="120" placeholder="Nombre del cliente" required /></label>

@@ -60,6 +60,7 @@
   const history = byId('salesHistoryEntries');
   const maximumItems = 30;
   let editing, draftId, saving = false;
+  let channelScope = '';
 
   function status(text, error = false) {
     const target = byId('manualSalesStatus');
@@ -95,7 +96,7 @@
     form.reset();
     form.elements.date.max = today();
     form.elements.date.value = sale?.date ?? today();
-    form.elements.channel.value = sale?.channel ?? 'wholesale';
+    form.elements.channel.value = sale?.channel ?? (channelScope || 'wholesale');
     form.elements.customer.value = sale?.customer ?? '';
     form.elements.revenue.value = sale ? sale.revenue_cents / 100 : '';
     form.elements.cost.value = sale?.cost_cents == null ? '' : sale.cost_cents / 100;
@@ -118,7 +119,9 @@
   function renderEntries(entries) {
     history.replaceChildren();
     if (!entries.length) {
-      history.textContent = 'Todavía no hay ventas manuales en este período.';
+      history.textContent = channelScope
+        ? 'Todavía no hay ventas mayoristas en este período.'
+        : 'Todavía no hay ventas manuales en este período.';
       return;
     }
     for (const sale of entries) {
@@ -144,11 +147,15 @@
         if (saving) return;
         fillForm(sale);
         status('');
-        form.elements.channel.focus();
+        focusForm();
       });
       row.append(details, edit);
       history.append(row);
     }
+  }
+
+  function focusForm() {
+    (channelScope ? form.elements.customer : form.elements.channel).focus();
   }
 
   async function refreshEntries() {
@@ -161,8 +168,8 @@
       const opening = workspace.hidden;
       login.hidden = true;
       workspace.hidden = false;
-      renderEntries(entries);
-      if (opening) form.elements.channel.focus();
+      renderEntries(channelScope ? entries.filter(sale => sale.channel === channelScope) : entries);
+      if (opening) focusForm();
     } catch (error) {
       if (request !== entriesRequest || !dialog.open) return;
       if (error.status === 403) requestLogin();
@@ -176,6 +183,10 @@
   document.querySelectorAll('[data-manual-sales-open]').forEach(button => {
     button.addEventListener('click', () => {
       if (!range) range = { from: today(), to: today() };
+      channelScope = button.dataset.manualSalesOpen === 'wholesale' ? 'wholesale' : '';
+      byId('manualSalesTitle').textContent = channelScope ? 'Ventas mayoristas' : 'Ventas manuales';
+      byId('salesHistoryTitle').textContent = channelScope ? 'Historial mayorista' : 'Historial del período';
+      byId('salesChannelField').hidden = Boolean(channelScope);
       fillForm();
       status('Conectando…');
       dialog.showModal();
@@ -219,7 +230,7 @@
   byId('salesCancelEdit').addEventListener('click', () => {
     fillForm();
     status('');
-    form.elements.channel.focus();
+    focusForm();
   });
   form.addEventListener('submit', async event => {
     event.preventDefault();

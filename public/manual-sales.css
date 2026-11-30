@@ -94,6 +94,7 @@
 .sales-status:empty { height: 0; }
 .sales-error { color: var(--red); }
 .sales-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.sales-overview-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .sales-dialog label.sales-check { display: flex; align-items: center; }
 .sales-check input { accent-color: var(--primary); }
 .sales-history { border-top: 1px solid var(--border); margin-top: 20px; padding-top: 16px; }
