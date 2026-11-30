@@ -172,7 +172,8 @@
       if (opening) focusForm();
     } catch (error) {
       if (request !== entriesRequest || !dialog.open) return;
-      if (error.status === 403) requestLogin();
+      if (error.status === 401) window.location.assign('/acceso');
+      else if (error.status === 403) requestLogin();
       else {
         history.textContent = '';
         status(error.message, true);
@@ -261,7 +262,8 @@
       } else status(sale.active ? 'Venta guardada.' : 'Venta anulada.');
       await Promise.all([refreshSummary(), refreshEntries()]);
     } catch (error) {
-      if (error.status === 403) requestLogin();
+      if (error.status === 401) window.location.assign('/acceso');
+      else if (error.status === 403) requestLogin();
       status(error.message, true);
       if (error.status === 409) refreshEntries();
     } finally {

@@ -17,7 +17,7 @@
   <script src="/vendor/sortable.min.js?v=1.15.7" defer></script>
   <script src="/dashboard-layout.js?v=20261130-sales" defer></script>
   <link rel="stylesheet" href="/manual-sales.css?v=2" />
-  <script src="/manual-sales.js?v=2" defer></script>
+  <script src="/manual-sales.js?v=3" defer></script>
 </head>
 <body data-tn-visible="false">
   <!-- Header -->
@@ -32,6 +32,7 @@
       </a>
       <button type="button" class="edit-panel-btn" data-manual-sales-open aria-haspopup="dialog">Ventas manuales</button>
       <a href="/finanzas" class="section-tab">Control financiero</a>
+      <a href="/equipo" class="section-tab" id="teamLink" style="display:none">Equipo</a>
       <button type="button" id="editPanelBtn" class="edit-panel-btn" aria-expanded="false" aria-controls="layoutEditor"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m16 3 5 5-12 12-6 1 1-6L16 3ZM13 6l5 5"/></svg><span>Editar panel</span></button>
     </div>
     <div class="header-right">
@@ -986,6 +987,6 @@
       <button class="sales-secondary sales-remove" type="button" aria-label="Quitar producto">Quitar</button>
     </div>
   </template>
-  <script src="app.js?v=20261130-sales"></script>
+  <script src="app.js?v=20261130-team"></script>
 </body>
 </html>
