@@ -5,113 +5,206 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Control financiero · PÜR</title>
-  <link rel="icon" href="/favicon.ico?v=pur1" sizes="any">
-  <link rel="icon" href="/pur-isotipo.png?v=pur1" type="image/png" media="(prefers-color-scheme: dark)">
-  <link rel="stylesheet" href="/styles.css?v=20261130-finanzas">
-  <link rel="stylesheet" href="/finance-overview.css?v=5">
-  <script src="/finance-overview.js?v=7" defer></script>
+  <link rel="icon" href="/pur-isotipo.png" type="image/png">
+  <link rel="stylesheet" href="/finance-overview.css?v=9">
+  <script src="/finance-charts.js?v=1" defer></script>
+  <script src="/finance-stock.js?v=1" defer></script>
+  <script src="/finance-overview.js?v=9" defer></script>
 </head>
 <body class="pur-control">
-  <header class="finance-header">
-    <a href="/" class="logo"><img class="brand-logo" src="/pur-logo.png" alt="PÜR" width="112" height="34"></a>
-    <nav class="finance-nav" aria-label="Secciones de PÜR">
-      <a href="/" class="section-tab">Ventas</a>
-      <a href="/finanzas" class="section-tab" aria-current="page">Control financiero</a>
-      <a href="/tareas" class="section-tab">Tareas</a>
-    </nav>
-  </header>
   <div class="control-layout">
-    <nav class="control-nav" aria-label="Vistas de Control financiero">
-      <button type="button" data-view="home" aria-controls="controlHome" aria-pressed="true">Inicio</button>
-      <button type="button" data-view="dashboard" aria-controls="controlDashboard" aria-pressed="false">Dashboard</button>
-      <button type="button" data-view="movements" aria-controls="controlMovements" aria-pressed="false">Movimientos</button>
-      <button type="button" data-view="wholesale" aria-controls="controlWholesale" aria-pressed="false">Ventas mayoristas</button>
-      <button type="button" data-view="margin" aria-controls="controlMargin" aria-pressed="false">Rentabilidad</button>
-      <button type="button" data-view="investments" aria-controls="controlInvestments" aria-pressed="false">Inversiones</button>
-      <button type="button" data-view="stock" aria-controls="controlStock" aria-pressed="false">Stock &amp; Logística</button>
-    </nav>
-    <main class="control-main">
-      <div class="control-heading">
-        <h1 id="financeHeading" tabindex="-1">Control financiero</h1>
-        <button class="control-button" id="financeRefresh" type="button">Actualizar</button>
+    <aside class="control-sidebar">
+      <a class="control-brand" href="/finanzas" aria-label="PÜR · Control financiero"><img src="/pur-logo.png" alt="PÜR" width="112" height="34"></a>
+      <nav class="control-nav" aria-label="Control financiero">
+        <a href="/finanzas" data-view="home" data-icon="home" aria-current="page">Inicio</a>
+        <a href="#dashboard" data-view="dashboard" data-icon="chart">Dashboard</a>
+        <a href="#movimientos" data-view="movements" data-icon="list">Movimientos</a>
+        <a href="#rentabilidad" data-view="margin" data-icon="trend">Rentabilidad</a>
+        <a href="#inversiones" data-view="investments" data-icon="wallet">Inversiones</a>
+        <a href="#stock" data-view="stock" data-icon="box">Stock &amp; Logística</a>
+        <a href="#ajustes" data-view="settings" data-icon="settings">Ajustes</a>
+      </nav>
+      <div class="control-side-bottom">
+        <button id="financeTheme" class="control-side-button" type="button" data-icon="sun">Modo claro</button>
+        <button id="financeRefresh" class="control-side-button" type="button" data-icon="refresh">Actualizar</button>
+        <p id="financeAccess"></p>
+        <div class="control-app-links"><a href="/">Ventas</a><a href="/tareas">Tareas</a><a href="#mayorista" data-view="wholesale">Mayoristas</a></div>
       </div>
-      <p id="financeStatus" class="control-status" role="status">Consultando PÜR Control…</p>
+    </aside>
+    <main class="control-main" data-current="home">
+      <section data-panel="home" aria-label="Inicio">
+        <div class="control-goal">Estoy tan feliz y tan agradecido ahora que facturamos más de <button type="button" id="financeGoal">100.000 dólares</button> por mes.</div>
+        <header class="control-greeting"><p>Hola 👋</p><h1>PÜR Nootropics</h1></header>
+        <div class="control-pair control-actions">
+          <button type="button" class="control-register tone-income" data-register="income" data-icon="trend">Ingreso</button>
+          <button type="button" class="control-register tone-expense" data-register="expense" data-icon="down">Gasto</button>
+        </div>
+        <h2 class="control-caption">Hoy</h2>
+        <div class="control-pair" id="financeToday"></div>
+        <header class="control-home-period">
+          <h2 class="control-caption" id="financePeriodTitle">Este mes</h2>
+          <div class="control-filter-slot"></div>
+        </header>
+        <div id="financeSummary" class="control-card control-home-summary"></div>
+      </section>
+      <section data-panel="dashboard" aria-label="Dashboard" hidden>
+        <header class="control-heading"><h1>Dashboard</h1><div class="control-filter-slot"></div></header>
+        <div id="financeDashboardMetrics" class="control-kpis"></div>
+        <div class="control-chart-grid">
+          <article class="control-card"><h2>Ingresos vs Gastos diarios</h2><div id="financeFlowsChart"></div></article>
+          <article class="control-card"><h2>Evolución del margen</h2><div id="financeNetChart"></div></article>
+          <article class="control-card"><h2>Distribución de gastos</h2><div id="financeExpensesChart"></div></article>
+          <article class="control-card"><h2>Ingresos por canal</h2><div id="financeChannelsChart"></div></article>
+        </div>
+      </section>
+      <section data-panel="movements" aria-label="Movimientos" hidden>
+        <header class="control-heading"><h1>Movimientos</h1><button type="button" class="control-button" id="financeCsv" data-icon="download">CSV</button></header>
+        <div class="control-card control-movement-filters">
+          <input type="search" aria-label="Buscar nota o categoría" id="financeMovementSearch" placeholder="Buscar nota…">
+          <select aria-label="Tipo de movimiento" id="financeMovementType"><option value="">Todos los tipos</option><option value="income">Ingresos</option><option value="expense">Gastos</option></select>
+          <select aria-label="Categoría" id="financeCategory"><option value="">Todas las categorías</option></select>
+          <input type="date" aria-label="Desde" id="financeFrom">
+          <input type="date" aria-label="Hasta" id="financeTo">
+        </div>
+        <p id="financeMovementCount" class="control-note" role="status"></p>
+        <div class="control-card control-movements" id="financeEntries"></div>
+      </section>
+      <section data-panel="margin" aria-label="Rentabilidad" hidden>
+        <header class="control-heading"><h1>Rentabilidad</h1><div class="control-filter-slot"></div></header>
+        <div id="financeMargin" class="control-card control-highlight"></div>
+        <div class="control-chart-grid">
+          <article class="control-card"><h2>Semana a semana</h2><p class="control-note">Ingresos, gastos y margen semanal.</p><div id="financeWeeklyChart"></div></article>
+          <article class="control-card"><h2>¿A dónde va la plata?</h2><p class="control-note">Cuánto representa cada gasto de cada $100 vendidos.</p><div id="financeCategories"></div></article>
+        </div>
+        <article class="control-card control-section"><h2>Rentabilidad por producto</h2>
+          <div class="control-stock-actions" id="financeMarginFilters" hidden>
+            <select aria-label="Filtrar producto" data-margin-filter="product"></select>
+            <select aria-label="Filtrar canal" data-margin-filter="channel"></select>
+            <select aria-label="Filtrar cliente" data-margin-filter="customer"></select>
+            <select aria-label="Filtrar vendedor" data-margin-filter="seller"></select>
+          </div>
+          <div id="financeProductMargin"></div>
+        </article>
+      </section>
+      <section data-panel="investments" aria-label="Inversiones" hidden>
+        <header class="control-heading"><h1>Inversiones</h1></header>
+        <div id="financeInvestment" class="control-kpis control-invest-kpis"></div>
+        <article class="control-card control-section" id="financeInvestmentFormCard">
+          <h2 id="financeInvestmentTitle">Nueva inversión</h2>
+          <form id="financeInvestmentForm" class="control-invest-form">
+            <label>Nombre<input name="name" maxlength="120" placeholder="Fondo ML" required></label>
+            <label>Monto invertido (ARS)<input name="amount" type="number" step=".01" min=".01" max="1000000000" placeholder="0" required></label>
+            <label>Fecha de inicio<input type="date" name="date" required></label>
+            <label>Retorno mensual (%)<input name="monthly_rate" type="number" step="any" placeholder="ej. 3"></label>
+            <label>Retorno anual (%)<input name="annual_rate" type="number" step="any" placeholder="ej. 40"></label>
+            <label class="control-span">Notas<textarea name="note" maxlength="500" rows="2"></textarea></label>
+            <p role="alert" class="control-error control-span" id="financeInvestmentError" hidden></p>
+            <div class="control-form-actions control-span"><button type="button" class="control-button" id="financeInvestmentCancel" hidden>Cancelar</button><button type="submit" class="control-primary" id="financeInvestmentSave">Agregar inversión</button></div>
+          </form>
+        </article>
+        <div class="control-periods control-fit" role="group" aria-label="Estado de inversiones">
+          <button type="button" data-investment="active" aria-pressed="true">Activas</button>
+          <button type="button" data-investment="archived" aria-pressed="false">Archivadas</button>
+        </div>
+        <div class="control-card control-table-card" id="financeInvestmentEntries"></div>
+        <article class="control-card control-section"><h2>Proyección a 12 meses (interés compuesto)</h2><div id="financeProjection"></div></article>
+      </section>
+      <section data-panel="stock" aria-label="Stock y logística" hidden>
+        <header class="control-heading"><h1 data-icon="box">Stock &amp; Logística</h1><button type="button" class="control-primary" data-stock-action="in" data-icon="plus">Ingresar stock</button></header>
+        <div class="control-stock-actions" id="financeStockActions">
+          <button type="button" class="control-button" data-stock-action="out">Registrar salida</button>
+          <button type="button" class="control-button" data-stock-action="transfer">Transferir</button>
+          <button type="button" class="control-button" data-stock-action="sale">Registrar venta</button>
+          <button type="button" class="control-button" data-stock-action="collection">Registrar cobranza</button>
+          <button type="button" class="control-button" data-stock-action="receipt">Crear remito</button>
+        </div>
+        <nav id="financeStockTabs" class="control-stock-tabs" aria-label="Vistas de stock">
+          <button type="button" data-stock-tab="summary" aria-pressed="true">Resumen</button>
+          <button type="button" data-stock-tab="products" aria-pressed="false">Productos</button>
+          <button type="button" data-stock-tab="balance" aria-pressed="false">Existencias</button>
+          <button type="button" data-stock-tab="locations" aria-pressed="false">Ubicaciones</button>
+          <button type="button" data-stock-tab="sales" aria-pressed="false">Ventas</button>
+          <button type="button" data-stock-tab="payments" aria-pressed="false">Cuentas por cobrar</button>
+          <button type="button" data-stock-tab="contacts" aria-pressed="false">Vendedores &amp; Distribuidores</button>
+          <button type="button" data-stock-tab="receipts" aria-pressed="false">Remitos</button>
+          <button type="button" data-stock-tab="history" aria-pressed="false">Historial</button>
+          <button type="button" data-stock-tab="margin" aria-pressed="false">Rentabilidad</button>
+        </nav>
+        <div id="financeStockDetails"></div>
+      </section>
+      <section data-panel="settings" aria-label="Ajustes" hidden>
+        <header class="control-heading"><h1>Ajustes</h1></header>
+        <div class="control-periods control-fit" role="group" aria-label="Secciones de ajustes">
+          <button type="button" data-setting="account" aria-pressed="true">Mi cuenta</button>
+          <button type="button" data-setting="exchange" aria-pressed="false">Cotización</button>
+          <button type="button" data-setting="categories" aria-pressed="false">Categorías</button>
+          <button type="button" data-setting="cycles" aria-pressed="false">Ciclos</button>
+        </div>
+        <div data-setting-panel="account" class="control-card control-section">
+          <h2>Acceso a Finanzas</h2><p id="financeAccount" class="control-note"></p>
+          <form id="financeGoalForm" class="control-settings-form" hidden><label>Meta de facturación mensual<input name="goal" maxlength="80" required></label><button class="control-primary" type="submit">Guardar meta</button></form>
+        </div>
+        <div data-setting-panel="exchange" class="control-card control-section" hidden>
+          <h2>Tipo de cambio USD</h2><p class="control-note">Se usa para los nuevos movimientos. Los importes históricos conservan su cotización.</p>
+          <form id="financeExchangeForm" class="control-settings-form"><label>ARS por 1 USD<input name="exchange" type="number" min=".01" max="1000000" step="any" required></label><button class="control-primary" type="submit">Guardar</button></form>
+        </div>
+        <div data-setting-panel="categories" hidden>
+          <div class="control-card control-section">
+            <h2>Nueva categoría</h2>
+            <form id="financeCategoryForm" class="control-settings-form"><label>Tipo<select name="type"><option value="expense">Gasto</option><option value="income">Ingreso</option></select></label><label>Ícono<input name="icon" maxlength="12" placeholder="📌"></label><label>Nombre<input name="name" maxlength="120" required></label><button class="control-primary" type="submit">Agregar</button></form>
+          </div>
+          <div class="control-chart-grid control-section" id="financeSettingsCategories"></div>
+        </div>
+        <div data-setting-panel="cycles" hidden>
+          <div class="control-card control-section">
+            <h2>Empezar un nuevo ciclo</h2>
+            <form id="financeCycleForm" class="control-settings-form"><label>Nombre del ciclo<input name="name" maxlength="80" required></label><label>Fecha de inicio<input name="date" type="date" required></label><button class="control-primary" type="submit">Iniciar ciclo</button></form>
+          </div>
+          <div class="control-card control-section" id="financeCycleList"></div>
+        </div>
+        <p id="financeSettingsError" role="alert" class="control-error" hidden></p>
+      </section>
+      <section data-panel="wholesale" aria-label="Ventas mayoristas" hidden>
+        <header class="control-heading"><h1>Ventas mayoristas</h1><div class="control-filter-slot"></div></header>
+        <div id="financeWholesaleSummary" class="control-kpis control-invest-kpis"></div>
+        <article id="financeWholesaleDetail" class="control-card" hidden><h2>Ventas e ingresos de caja</h2><p class="control-note">La coincidencia se basa en el importe. La fecha de venta corresponde al remito.</p><div id="financeWholesaleEntries"></div></article>
+      </section>
+      <p id="financeCurrencyNote" class="control-note control-footnote" hidden></p>
+      <p id="financeStatus" class="control-note control-footnote" role="status">Cargando Finanzas…</p>
       <div id="financeFilters" class="control-filters" hidden>
-        <label>Ciclo
-          <select id="financeCycle"><option value="all">Todos los ciclos</option></select>
-        </label>
+        <select aria-label="Ciclo" id="financeCycle"><option value="all">Todo el historial</option></select>
         <div class="control-periods" role="group" aria-label="Período">
           <button type="button" data-period="day" aria-pressed="false">Hoy</button>
-          <button type="button" data-period="week" aria-pressed="false">7 días</button>
-          <button type="button" data-period="month" aria-pressed="false">Mes</button>
-          <button type="button" data-period="quarter" aria-pressed="false">Trim.</button>
-          <button type="button" data-period="year" aria-pressed="false">Este año</button>
-          <button type="button" data-period="previous-year" aria-pressed="false">Año anterior</button>
-          <button type="button" data-period="all" aria-pressed="true">Todo el historial</button>
+          <button type="button" data-period="week" aria-pressed="false">7d</button>
+          <button type="button" data-period="month" aria-pressed="true">Mes</button>
+          <button type="button" data-period="quarter" aria-pressed="false">Trim</button>
+          <button type="button" data-period="year" aria-pressed="false">Año</button>
+          <button type="button" data-period="all" aria-pressed="false">Todo</button>
         </div>
-      </div>
-      <p id="financeCoverage" class="control-status" hidden></p>
-      <p id="financeCurrencyNote" class="control-status" hidden></p>
-      <div id="financePanels" hidden>
-        <section id="controlHome" data-panel="home" aria-label="Inicio">
-          <h2 id="financePeriodTitle">Acumulado de todo el historial</h2>
-          <div id="financeSummary" class="control-grid"></div>
-          <button type="button" class="control-button" id="financeOpenExpenses">Ver historial de gastos</button>
-        </section>
-        <section id="controlDashboard" data-panel="dashboard" class="control-card" aria-labelledby="financeChartTitle" hidden>
-          <h2 id="financeChartTitle">Evolución de ingresos y gastos</h2>
-          <div id="financeChart" class="control-chart"></div>
-        </section>
-        <section id="controlMovements" data-panel="movements" aria-label="Movimientos" hidden>
-          <div class="control-filters control-detail-filters">
-            <label>Tipo
-              <select id="financeMovementType">
-                <option value="">Todos</option>
-                <option value="income">Ingresos</option>
-                <option value="expense">Gastos</option>
-              </select>
-            </label>
-            <label id="financeMovementSearchLabel" hidden>Buscar <input type="search" id="financeMovementSearch" placeholder="Categoría o nota"></label>
-          </div>
-          <div class="control-card" id="financeMovementDetail" hidden>
-            <h2>Detalle de movimientos</h2>
-            <p id="financeMovementCount" class="control-note" aria-live="polite"></p>
-            <div class="control-scroll" id="financeEntries"></div>
-          </div>
-          <div class="control-card">
-            <h2 id="financeTrendTitle">Totales por fecha</h2>
-            <p id="financeDetailAccess" class="control-note" hidden>El detalle por movimiento está disponible en navegadores autorizados.</p>
-            <div class="control-scroll" id="financeTrend"></div>
-          </div>
-        </section>
-        <section id="controlMargin" data-panel="margin" aria-label="Rentabilidad" hidden>
-          <div id="financeMargin" class="control-grid"></div>
-          <div class="control-card">
-            <h2>Ingresos y gastos por categoría</h2>
-            <div class="control-scroll" id="financeCategories"></div>
-          </div>
-        </section>
-        <section id="controlWholesale" data-panel="wholesale" aria-label="Ventas mayoristas" hidden>
-          <div id="financeWholesaleSummary" class="control-grid"></div>
-          <div id="financeWholesaleDetail" class="control-card" hidden>
-            <h2>Ventas e ingresos de caja</h2>
-            <p class="control-note" id="financeWholesaleNote">La coincidencia se basa en el importe. La fecha de venta corresponde al remito.</p>
-            <div class="control-scroll" id="financeWholesaleEntries"></div>
-          </div>
-        </section>
-        <section id="controlInvestments" data-panel="investments" aria-label="Inversiones" hidden>
-          <div id="financeInvestment" class="control-grid"></div>
-          <div id="financeInvestmentDetail" class="control-card" hidden>
-            <h2>Historial de inversiones</h2>
-            <div class="control-scroll" id="financeInvestmentEntries"></div>
-          </div>
-        </section>
-        <section id="controlStock" data-panel="stock" class="control-card" aria-labelledby="financeStockTitle" hidden>
-          <h2 id="financeStockTitle">Unidades por producto</h2>
-          <div id="financeStock" class="control-scroll"></div>
-        </section>
       </div>
     </main>
   </div>
+  <button type="button" id="financeFab" class="control-primary control-fab" data-register="" data-icon="plus" hidden>Registrar movimiento</button>
+  <dialog class="control-sheet" id="financeSheet" aria-labelledby="financeSheetTitle">
+    <div class="control-sheet-handle" aria-hidden="true"></div>
+    <header class="control-sheet-header">
+      <button type="button" id="financeBack" class="control-icon-button" aria-label="Volver" data-icon="back"></button>
+      <h2 id="financeSheetTitle">Registrar movimiento</h2>
+      <span id="financeSheetStep" class="control-note"></span>
+      <button type="button" id="financeClose" class="control-icon-button" aria-label="Cerrar" data-icon="close"></button>
+    </header>
+    <div id="financeSheetBody" class="control-sheet-body"></div>
+    <p id="financeSheetError" role="alert" class="control-error control-sheet-body" hidden></p>
+  </dialog>
+  <dialog class="control-confirm control-card control-stock-dialog" id="financeStockDialog" aria-labelledby="financeStockTitle">
+    <div class="control-heading"><h2 id="financeStockTitle"></h2><button class="control-icon-button" type="button" id="financeStockClose" aria-label="Cerrar" data-icon="close"></button></div>
+    <div id="financeStockForm"></div>
+  </dialog>
+  <section id="financePrintable" hidden></section>
+  <dialog class="control-confirm control-card" id="financeConfirm" aria-labelledby="financeConfirmTitle">
+    <h2 id="financeConfirmTitle"></h2><p id="financeConfirmMessage" class="control-note"></p>
+    <form method="dialog" class="control-form-actions"><button value="cancel" class="control-button">Cancelar</button><button value="confirm" class="control-primary">Confirmar</button></form>
+  </dialog>
+  <p class="control-toast" id="financeToast" role="status" hidden></p>
 </body>
 </html>

@@ -10,10 +10,12 @@ const { validateReview } = require('./lib/annual-review');
 const { validateSnapshot } = require('./lib/meta-recovery');
 const { SALES_FILE, isSaleId, validDate, validateSale, summarizeSales } = require('./lib/manual-sales');
 const { equal, serviceAuthorized } = require('./lib/access-credentials');
-const { getDevice, mountTeamRoutes } = require('./lib/team-access');
+const { getDevice, invite, mountTeamRoutes } = require('./lib/team-access');
 const tasks = require('./lib/tasks');
 const { createFullStock } = require('./lib/full-stock');
 const { createFinanceOverview } = require('./lib/finance-overview');
+const { HISTORY_FILE } = require('./lib/finance-history');
+const { REGISTER_FILE } = require('./lib/finance-register');
 const legacyApp = require('./server');
 const app = express();
 app.set('trust proxy', 1);
@@ -36,6 +38,10 @@ app.use((req,res,next) => {
 });
 app.get('/api/health', (req,res) => res.json({ ok: true }));
 const financeOverview = createFinanceOverview(process.env);
+app.post('/api/internal/finance-access', (req, res) => {
+  if (!serviceAuthorized(req, secret, 'finance-access')) return res.sendStatus(403);
+  res.json({ path: '/acceso?next=/finanzas#' + invite(secret, 'Finanzas', 'finance') });
+});
 app.put('/api/internal/finance-history', (req, res, next) => {
   if (!serviceAuthorized(req, secret, 'finance-history')) return res.sendStatus(403);
   next();
@@ -63,13 +69,15 @@ app.post('/login', (req,res) => {
 app.use((req,res,next) => {
   req.teamDevice = getDevice(req, secret);
   req.canViewCustomerNames = authenticated(req);
+  req.canEditFinance = req.canViewCustomerNames || req.teamDevice?.role === 'finance';
   const read = req.method === 'GET' || req.method === 'HEAD';
   const crm = /^\/(?:api\/)?crm(?:[/.]|$)/i.test(req.path);
   const salesEntries = /^\/api\/manual-sales\/entries(?:\/|$)/i.test(req.path);
   if (/^\/api\/tasks(?:\/|$)/i.test(req.path) && (read || ['POST', 'PUT'].includes(req.method))) return next();
   if ((read && !crm && !salesEntries) || (req.method === 'POST' && req.path === '/api/refresh')) return next();
   if (req.canViewCustomerNames) return next();
-  if (req.teamDevice && salesEntries && (read || ['POST', 'PUT'].includes(req.method))) return next();
+  if (req.canEditFinance && /^\/api\/finance(?:\/|$)/.test(req.path)) return next();
+  if (req.teamDevice?.role === 'member' && salesEntries && (read || ['POST', 'PUT'].includes(req.method))) return next();
   if (req.teamDevice && req.method === 'POST' && req.path === '/logout') return next();
   if (req.path.startsWith('/api/')) return res.status(403).json({ error: 'El dashboard permite consultar los datos. Esta acción requiere acceso de administración.' });
   return res.redirect('/');
@@ -80,13 +88,42 @@ const fullStock = createFullStock(ml, () => process.env.ML_USER_ID);
 app.get('/api/full-stock', async (req, res) => res.json(await fullStock()));
 app.get('/api/finance-overview', async (req, res) => {
   try {
-    res.json(await financeOverview(req.query, req.canViewCustomerNames));
+    res.json(await financeOverview(req.query, req.canEditFinance));
   } catch (error) {
     console.warn('Finanzas:', error.message);
     res.status(503).json({ error: 'No se pudo actualizar PÜR Control. Volvé a intentar.' });
   }
 });
 app.all('/api/finance-overview', (req, res) => res.sendStatus(405));
+app.put('/api/finance/settings', (req, res) => {
+  if (!req.canEditFinance) return res.sendStatus(403);
+  try {
+    res.json(financeOverview.saveSettings(req.body));
+  } catch (error) {
+    res.status(422).json({ error: error.message });
+  }
+});
+app.post('/api/finance/stock', async (req, res) => {
+  if (!req.canEditFinance) return res.sendStatus(403);
+  try {
+    res.status(201).json(await financeOverview.writeStock(req.body));
+  } catch (error) {
+    res.status(422).json({ error: error.message });
+  }
+});
+const financeWrite = (kind) => async (req, res) => {
+  if (!req.canEditFinance) return res.sendStatus(403);
+  try {
+    res.status(req.method === 'POST' ? 201 : 200)
+      .json(await financeOverview.writeEntry(kind, req.method, req.params.id, req.body));
+  } catch (error) {
+    res.status(error.status || 422).json({ error: error.message });
+  }
+};
+for (const kind of ['movements', 'investments', 'cycles']) {
+  app.post('/api/finance/' + kind, financeWrite(kind));
+  app.route('/api/finance/' + kind + '/:id').put(financeWrite(kind)).delete(financeWrite(kind));
+}
 app.get('/api/access', (req,res) => res.json({
   can_edit_costs: authenticated(req), can_view_crm: authenticated(req), can_manage_team: req.teamDevice?.role === 'owner'
 }));
@@ -117,7 +154,9 @@ app.get('/api/internal/backup', (req, res) => {
       'tasks.json': tasks.readTasks(),
       'settings.json': settings,
       'annual-review.json': store.read('annual-review.json', null),
-      'meta-snapshot.json': store.read('meta-snapshot.json', null)
+      'meta-snapshot.json': store.read('meta-snapshot.json', null),
+      [HISTORY_FILE]: store.read(HISTORY_FILE, null),
+      [REGISTER_FILE]: store.read(REGISTER_FILE, null)
     }
   });
 });
@@ -256,6 +295,7 @@ app.get(['/finanzas', '/finanzas.html', '/finanzas-resumen'], (req, res) => {
     "connect-src 'self'",
     "style-src 'self'",
     "img-src 'self'",
+    "font-src 'self'",
     "frame-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'none'",

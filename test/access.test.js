@@ -82,7 +82,7 @@ test('the dashboard backup requires a scoped service key and excludes provider c
   const response = await fetch(url, { headers: { Authorization: `Bearer ${key}` } });
   assert.equal(response.status, 200);
   const data = await response.json();
-  assert.deepEqual(Object.keys(data.data).sort(), ['annual-review.json', 'manual-sales.json', 'meta-snapshot.json', 'settings.json', 'tasks.json']);
+  assert.deepEqual(Object.keys(data.data).sort(), ['annual-review.json', 'finance-history.json', 'finance-register.json', 'manual-sales.json', 'meta-snapshot.json', 'settings.json', 'tasks.json']);
   assert.deepEqual(data.data['manual-sales.json'], []);
   assert.deepEqual(data.data['tasks.json'], []);
 });
@@ -99,12 +99,14 @@ test('the finance tab opens the native panel and keeps financial imports restric
   assert.equal(summary.status, 200);
   assert.match(summary.headers.get('content-security-policy'), /frame-src 'none';/);
   const page = await summary.text();
-  assert.doesNotMatch(page, /<iframe|<form|type="password"|lovable\.app/);
+  assert.doesNotMatch(page, /<iframe|type="password"|lovable\.app/);
   assert.match(page, /Control financiero/);
-  assert.match(page, /data-period="all" aria-pressed="true"/);
-  assert.match(page, /Acumulado de todo el historial/);
-  assert.match(page, /Ver historial de gastos/);
-  assert.doesNotMatch(page, /id="financeToday"/);
+  assert.match(page, /data-period="month" aria-pressed="true"/);
+  assert.match(page, /id="financeToday"/);
+  assert.match(page, /data-register="income"/);
+  assert.match(page, /data-register="expense"/);
+  assert.match(page, /Ingresos vs Gastos diarios/);
+  assert.match(page, /Distribución de gastos/);
   assert.match(page, /<a href="\/"[^>]*>Ventas<\/a>/);
   const report = await fetch(base + '/api/finance-overview', { redirect: 'manual' });
   assert.equal(report.status, 503);
@@ -204,4 +206,99 @@ test('manual sales keep customers private and consolidate only active sales in t
   assert.equal((await send('PUT', route + '/' + direct.id, { ...direct, version: 1, cost: 0 }, admin)).status, 200);
   assert.equal((await summary()).direct.profit, 30000);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'manual-sales.json'))).length, 3);
+});
+
+test('a finance-only browser can record, edit and remove movements without gaining access to the CRM or cost settings', async () => {
+  const store = require('../lib/store');
+  const { HISTORY_FILE, validateHistory } = require('../lib/finance-history');
+  const today = arDate(new Date().toISOString());
+  store.write(HISTORY_FILE, { ...validateHistory({
+    transactions: [{ date: today, type:'income', category: 'BBVA', amount_ars: 1590, amount_usd: 1, note: 'Nota privada' }],
+    investments: [], cycles: []
+  }, today), saved_at: new Date().toISOString() });
+
+  const authRoute = base + '/api/internal/finance-access';
+  assert.equal((await fetch(authRoute, { method: 'POST' })).status, 403);
+  const key = createHmac('sha256', process.env.SESSION_SECRET).update('pur-service-v1:finance-access').digest('hex');
+  const response = await fetch(authRoute, { method: 'POST', headers: { Authorization: 'Bearer ' + key } });
+  assert.equal(response.status, 200);
+  const accessUrl = new URL((await response.json()).path, base);
+  const redeemed = await fetch(base + '/api/team/activate', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ invite: accessUrl.hash.slice(1), next: '/finanzas' })
+  });
+  assert.equal(redeemed.status, 200);
+  const cookie = redeemed.headers.get('set-cookie').split(';')[0];
+  const reportUrl = base + '/api/finance-overview?period=all&cycle=all';
+  const entryUrl = base + '/api/finance/movements';
+  const body = { id: randomUUID(), type: 'expense', date: today, category: 'Envíos', currency: 'usd', amount: 4, note: 'Entrega' };
+  async function write(url, method, payload, headers = {}) {
+    return fetch(url, { method, headers: { Cookie: cookie, 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(payload) });
+  }
+  assert.equal((await fetch(entryUrl, { method:'POST' })).status, 403);
+  assert.equal((await fetch(base + '/api/crm/alertas', { headers: { Cookie: cookie } })).status, 403);
+  assert.equal((await fetch(base + '/api/manual-sales/entries', { headers: { Cookie: cookie } })).status, 403);
+  assert.equal((await write(base + '/api/settings', 'POST', {})).status, 403);
+  assert.equal((await write(entryUrl, 'POST', body, { Origin: 'https://other.example' })).status, 403);
+  assert.equal((await write(entryUrl, 'POST', { ...body, amount: -1 })).status, 422);
+  const saved = await write(entryUrl,'POST',body);
+  assert.equal(saved.status, 201);
+  const { id } = await saved.json();
+  assert.equal((await write(entryUrl,'POST',body)).status, 201);
+  const publicReport = await (await fetch(reportUrl)).json();
+  assert.equal(publicReport.movements, 2);
+  assert.equal(publicReport.expense.ars, 6360);
+  assert.equal(publicReport.chart_days[0].expense, 6360);
+  assert.equal(publicReport.permissions.edit, false);
+  assert.equal(publicReport.entries, undefined);
+  const detail = await (await fetch(reportUrl, { headers: { Cookie: cookie } })).json();
+  assert.equal(detail.entries.find(row => row.id === id).note, 'Entrega');
+  const entry = entryUrl + '/' + encodeURIComponent(id);
+  assert.equal((await write(entry, 'PUT', { ...body, amount: 7 })).status, 200);
+  assert.equal((await (await fetch(reportUrl)).json()).expense.usd, 7);
+  const original = detail.entries.find(row => row.type === 'income');
+  assert.equal((await write(entryUrl + '/' + encodeURIComponent(original.id), 'PUT', {
+    type: original.type, date: today, category: original.category, currency: 'ars', amount: original.ars, note: 'Revisado'
+  })).status, 200);
+  assert.equal(store.read(HISTORY_FILE).transactions[0].note, 'Nota privada');
+  assert.equal((await write(entry, 'DELETE')).status, 200);
+  assert.equal((await (await fetch(reportUrl)).json()).movements, 1);
+});
+
+test('stock transfers, sales and collections keep inventory and financial movements consistent', async () => {
+  const grant = invite(process.env.SESSION_SECRET, 'Finanzas de prueba', 'finance');
+  const activation = await fetch(base + '/api/team/activate', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ invite: grant, next: '/finanzas' })
+  });
+  const cookie = activation.headers.get('set-cookie').split(';')[0];
+  const today = arDate(new Date().toISOString());
+  const url = base + '/api/finance/stock';
+  const send = value => fetch(url, { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: randomUUID(), date: today, ...value }) });
+  async function save(value) {
+    const response = await send(value);
+    assert.equal(response.status, 201);
+    return (await response.json()).id;
+  }
+  const product = await save({ kind: 'product', name: 'Pasta prueba', pack: 6, cost: 30, price: 100, minimum: 2 });
+  const customer = await save({ kind: 'contact', name: 'Cliente prueba', role: 'cliente' });
+  const location = await save({ kind: 'location', name: 'Depósito prueba' });
+  const item = (boxes, loose, price) => ({ product, lot: 'L01', boxes, loose, price });
+  await save({ kind: 'in', to: 'origen', reason: 'Compra', items: [item(2, 0)] });
+  await save({ kind: 'transfer', from: 'origen', to: location, reason: 'Transferencia', items: [item(1, 0)] });
+  assert.equal((await send({ kind: 'out', from: location, reason: 'Ajuste negativo', items: [item(1, 1)] })).status, 422);
+  const sale = await save({ kind: 'sale', from: location, customer, due: today, currency: 'ars',
+    discount: 10, commission: 5, commercial: 0, items: [item(0, 3, 100)] });
+  const collection = await save({ kind: 'collection', sale, amount: 120, category: 'BBVA', method: 'Efectivo' });
+  assert.equal((await send({ kind: 'collection', sale, amount: 171, method: 'Efectivo' })).status, 422);
+  await save({ kind: 'receipt', parent: sale, sender: 'PÜR', recipient: 'Cliente prueba' });
+  const path = base + '/api/finance-overview?view=stock&period=all&cycle=all';
+  assert.equal((await (await fetch(path)).json()).logistics, undefined);
+  const report = await (await fetch(path, { headers: { Cookie: cookie } })).json();
+  assert.equal(report.logistics.sales[0].pending, 170);
+  assert.equal(report.logistics.balances.find(row => row.location === location).units, 3);
+  assert.equal(report.logistics.receipts[0].parent, sale);
+  assert.equal(report.entries.find(row => row.id === 'local:' + collection).editable, false);
+  assert.equal(report.product_sales.find(row => row.channel === 'stock').items[0].cost, 95);
 });
