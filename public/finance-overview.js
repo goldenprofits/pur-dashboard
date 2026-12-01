@@ -11,9 +11,10 @@
   const dollars = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'USD', currencyDisplay: 'code' });
   const number = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
   const time = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Cordoba' });
-  let period = 'month';
+  let period = 'all';
   let activeView = 'home';
-  let selectedCycle, controller, loaded;
+  let selectedCycle = 'all';
+  let controller, loaded;
 
   function element(tag, text = '', className) {
     const node = document.createElement(tag);
@@ -101,13 +102,13 @@
     for (const button of views) button.setAttribute('aria-pressed', String(button.dataset.view === activeView));
     for (const panel of panels) panel.hidden = panel.dataset.panel !== activeView;
     const current = views.find(button => button.dataset.view === activeView);
-    el('financeHeading').textContent = activeView === 'home' ? 'Control financiero' : current.textContent;
+    el('financeHeading').textContent = activeView === 'home' ? 'Resumen financiero de Railway' : current.textContent;
     el('financeFilters').hidden = !loaded || ['investments', 'stock'].includes(activeView);
   }
 
   function render(data) {
     cycle.replaceChildren(...[...data.cycles].reverse().map(item => new Option(item.nombre, item.id)),
-      new Option('Todo el historial', 'all'));
+      new Option('Todos los ciclos', 'all'));
     cycle.value = data.cycle || 'all';
     for (const button of periods) button.setAttribute('aria-pressed', String(button.dataset.period === data.period));
     el('financePeriodTitle').textContent = captions[data.period];
@@ -139,8 +140,7 @@
     controller?.abort();
     const current = new AbortController();
     controller = current;
-    const query = new URLSearchParams({ period });
-    if (selectedCycle) query.set('cycle', selectedCycle);
+    const query = new URLSearchParams({ period, cycle: selectedCycle });
     refresh.disabled = true;
     const status = el('financeStatus');
     status.dataset.warning = 'false';

@@ -240,6 +240,9 @@ app.post('/api/meta-snapshot', (req,res) => {
 });
 app.get('/mercadolibre', (req,res) => res.sendFile(path.join(__dirname, 'public/ml.html')));
 app.get(['/finanzas', '/finanzas.html'], (req, res) => {
+  res.redirect(302, 'https://purmetrics.lovable.app/movimientos');
+});
+app.get('/finanzas-resumen', (req, res) => {
   res.set('Content-Security-Policy', [
     "default-src 'none'",
     "script-src 'self'",

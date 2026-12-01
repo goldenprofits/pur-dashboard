@@ -87,15 +87,21 @@ test('the dashboard backup requires a scoped service key and excludes provider c
   assert.deepEqual(data.data['tasks.json'], []);
 });
 
-test('the finance tab opens for a fresh browser and does not embed a sign-in screen', async () => {
+test('the finance tab opens the original movements directly and keeps the Railway summary available', async () => {
   const dashboard = await (await fetch(base + '/')).text();
   assert.match(dashboard, /href="\/finanzas"[^>]*>Control financiero<\/a>/);
-  const finance = await fetch(base + '/finanzas', { redirect: 'manual' });
-  assert.equal(finance.status, 200);
-  assert.match(finance.headers.get('content-security-policy'), /frame-src 'none';/);
-  const page = await finance.text();
+  for (const route of ['/finanzas', '/finanzas.html']) {
+    const finance = await fetch(base + route + '?next=https://other.example', { redirect: 'manual' });
+    assert.equal(finance.status, 302);
+    assert.equal(finance.headers.get('location'), 'https://purmetrics.lovable.app/movimientos');
+  }
+  const summary = await fetch(base + '/finanzas-resumen', { redirect: 'manual' });
+  assert.equal(summary.status, 200);
+  assert.match(summary.headers.get('content-security-policy'), /frame-src 'none';/);
+  const page = await summary.text();
   assert.doesNotMatch(page, /<iframe|<form|type="password"/);
-  assert.match(page, /finance-overview\.js\?v=2/);
+  assert.match(page, /Resumen financiero de Railway/);
+  assert.match(page, /data-period="all" aria-pressed="true"/);
   assert.match(page, /<a href="\/"[^>]*>Ventas<\/a>/);
   const report = await fetch(base + '/api/finance-overview', { redirect: 'manual' });
   assert.equal(report.status, 503);

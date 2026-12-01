@@ -53,8 +53,8 @@ test('PÜR opens directly and enabled devices can record sales without a passwor
   assert.equal(home.status, 200);
   assert.doesNotMatch(await home.text(), /id="salesLogin"|type="password"/);
   const finance = await send('/finanzas');
-  assert.equal(finance.status, 200);
-  assert.equal(finance.headers.get('location'), null);
+  assert.equal(finance.status, 302);
+  assert.equal(finance.headers.get('location'), 'https://purmetrics.lovable.app/movimientos');
   assert.equal((await send('/acceso')).status, 200);
   assert.equal((await send('/api/manual-sales/summary')).status, 200);
   assert.equal((await send('/tareas')).status, 200);
@@ -76,7 +76,7 @@ test('PÜR opens directly and enabled devices can record sales without a passwor
   const { path: invitePath } = await result.json();
   const memberLogin = await activate(invitePath.split('#')[1]);
   const member = memberLogin.headers.get('set-cookie').split(';')[0];
-  assert.equal((await send('/finanzas', { cookie: member })).status, 200);
+  assert.equal((await send('/finanzas', { cookie: member })).status, 302);
   assert.equal((await send('/api/team/devices', { cookie: member })).status, 403);
   assert.equal((await send('/api/crm/alertas', { cookie: member })).status, 403);
   assert.equal((await send('/api/settings', { method: 'POST', body: {}, cookie: member })).status, 403);

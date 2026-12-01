@@ -4,19 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Control financiero · PÜR</title>
+  <title>Resumen financiero de Railway · PÜR</title>
   <link rel="icon" href="/favicon.ico?v=pur1" sizes="any">
   <link rel="icon" href="/pur-isotipo.png?v=pur1" type="image/png" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="/styles.css?v=20261130-finanzas">
   <link rel="stylesheet" href="/finance-overview.css?v=2">
-  <script src="/finance-overview.js?v=2" defer></script>
+  <script src="/finance-overview.js?v=3" defer></script>
 </head>
 <body class="pur-control">
   <header class="finance-header">
     <a href="/" class="logo"><img class="brand-logo" src="/pur-logo.png" alt="PÜR" width="112" height="34"></a>
     <nav class="finance-nav" aria-label="Secciones de PÜR">
       <a href="/" class="section-tab">Ventas</a>
-      <a href="/finanzas" class="section-tab" aria-current="page">Control financiero</a>
+      <a href="/finanzas" class="section-tab">Control financiero</a>
       <a href="/tareas" class="section-tab">Tareas</a>
     </nav>
   </header>
@@ -31,28 +31,28 @@
     </nav>
     <main class="control-main">
       <div class="control-heading">
-        <h1 id="financeHeading">Control financiero</h1>
+        <h1 id="financeHeading">Resumen financiero de Railway</h1>
         <button class="control-button" id="financeRefresh" type="button">Actualizar</button>
       </div>
       <p id="financeStatus" class="control-status" role="status">Consultando PÜR Control…</p>
       <div id="financeFilters" class="control-filters" hidden>
         <label>Ciclo
-          <select id="financeCycle"><option value="all">Todo el historial</option></select>
+          <select id="financeCycle"><option value="all">Todos los ciclos</option></select>
         </label>
         <div class="control-periods" role="group" aria-label="Período">
           <button type="button" data-period="day" aria-pressed="false">Hoy</button>
           <button type="button" data-period="week" aria-pressed="false">7 días</button>
-          <button type="button" data-period="month" aria-pressed="true">Mes</button>
+          <button type="button" data-period="month" aria-pressed="false">Mes</button>
           <button type="button" data-period="quarter" aria-pressed="false">Trim.</button>
           <button type="button" data-period="year" aria-pressed="false">Año</button>
-          <button type="button" data-period="all" aria-pressed="false">Todo</button>
+          <button type="button" data-period="all" aria-pressed="true">Todo</button>
         </div>
       </div>
       <div id="financePanels" hidden>
         <section id="controlHome" data-panel="home" aria-label="Inicio">
           <h2>Hoy</h2>
           <div id="financeToday" class="control-grid"></div>
-          <h2 id="financePeriodTitle">Este mes</h2>
+          <h2 id="financePeriodTitle">Todo el período</h2>
           <div id="financeSummary" class="control-grid"></div>
         </section>
         <section id="controlDashboard" data-panel="dashboard" class="control-card" aria-labelledby="financeChartTitle" hidden>

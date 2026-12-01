@@ -79,7 +79,19 @@ $('costForm').addEventListener('submit',async e=>{
   try{await request('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({products,expense:{from:report.from,to:report.to,amount:Number($('extraExpense').value)}})});$('costDialog').close();await load();}
   catch(err){$('saveMessage').textContent=err.message;}finally{$('saveCosts').disabled=false;}
 });
-$('from').value=ago(29);$('to').value=today();$('from').max=today();$('to').max=today();load();
+const initialRange = new URLSearchParams(window.location.search);
+const fromDate = $('from');
+const toDate = $('to');
+fromDate.max = toDate.max = today();
+fromDate.value = initialRange.get('from') ?? '';
+toDate.value = initialRange.get('to') ?? '';
+if (fromDate.value && toDate.value) {
+  document.querySelector('[data-days="30"]').classList.remove('selected');
+} else {
+  fromDate.value = ago(29);
+  toDate.value = today();
+}
+load();
 async function loadAnnualReview(){
   try {
     const d=await request('/api/annual-review');
