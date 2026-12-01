@@ -102,6 +102,9 @@ test('the finance tab opens the native panel and keeps financial imports restric
   assert.doesNotMatch(page, /<iframe|<form|type="password"|lovable\.app/);
   assert.match(page, /Control financiero/);
   assert.match(page, /data-period="all" aria-pressed="true"/);
+  assert.match(page, /Acumulado de todo el historial/);
+  assert.match(page, /Ver historial de gastos/);
+  assert.doesNotMatch(page, /id="financeToday"/);
   assert.match(page, /<a href="\/"[^>]*>Ventas<\/a>/);
   const report = await fetch(base + '/api/finance-overview', { redirect: 'manual' });
   assert.equal(report.status, 503);

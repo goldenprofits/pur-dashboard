@@ -8,7 +8,7 @@
   const periods = [...document.querySelectorAll('[data-period]')];
   const captions = {
     day: 'Hoy', week: 'Últimos 7 días', month: 'Este mes', quarter: 'Este trimestre',
-    year: 'Este año', 'previous-year': 'Año anterior', all: 'Todo el historial'
+    year: 'Este año', 'previous-year': 'Año anterior', all: 'Acumulado de todo el historial'
   };
   const pesos = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
   const exactPesos = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' });
@@ -19,6 +19,7 @@
   let activeView = 'home';
   let selectedCycle = 'all';
   let controller, loaded, entries;
+  let trend = [];
 
   function element(tag, text = '', className) {
     const node = document.createElement(tag);
@@ -36,8 +37,8 @@
 
   function flows(data) {
     return [
-      card('Ingresos', pesos.format(data.income.ars), dollars.format(data.income.usd), 'control-income'),
-      card('Gastos', pesos.format(data.expense.ars), dollars.format(data.expense.usd), 'control-expense')
+      card('Gastos registrados', exactPesos.format(data.expense.ars), dollars.format(data.expense.usd), 'control-expense'),
+      card('Ingresos registrados', exactPesos.format(data.income.ars), dollars.format(data.income.usd), 'control-income')
     ];
   }
 
@@ -80,6 +81,8 @@
 
   function renderEntries() {
     el('financeMovementDetail').hidden = !entries;
+    el('financeMovementSearchLabel').hidden = !entries;
+    el('financeDetailAccess').hidden = Boolean(entries);
     if (!entries) {
       el('financeEntries').replaceChildren();
       return;
@@ -88,10 +91,21 @@
     const search = el('financeMovementSearch').value.trim().toLocaleLowerCase('es-AR');
     const rows = entries.filter(row => (!type || row.type === type) &&
       (!search || (row.category + ' ' + row.note).toLocaleLowerCase('es-AR').includes(search)));
-    el('financeMovementCount').textContent = number.format(rows.length) + ' de ' + number.format(entries.length);
+    el('financeMovementCount').textContent = number.format(rows.length) + ' de ' + number.format(entries.length) + ' movimientos';
     table(el('financeEntries'), [['Fecha'], ['Tipo'], ['Categoría'], ['ARS', true], ['USD', true], ['Nota']],
       rows.map(row => [formatDate(row.date), typeLabel(row.type), row.category,
         exactPesos.format(row.ars), dollars.format(row.usd), row.note]));
+  }
+
+  function renderTrend() {
+    const type = el('financeMovementType').value;
+    const keys = type ? [type] : ['income', 'expense'];
+    const labels = { income: 'Ingresos', expense: 'Gastos' };
+    el('financeTrendTitle').textContent = type ? labels[type] + ' por fecha' : 'Totales por fecha';
+    const rows = trend.filter(row => !type || row[type] !== 0);
+    table(el('financeTrend'), [['Fecha'], ...keys.map(key => [labels[key], true])],
+      rows.map(row => [formatDate(row.date), ...keys.map(key => exactPesos.format(row[key]))]),
+      type ? 'Sin ' + labels[type].toLowerCase() + ' registrados en este período.' : undefined);
   }
 
   function chart(rows) {
@@ -141,7 +155,6 @@
     el('financeCoverage').textContent = data.movements
       ? number.format(data.movements) + ' movimientos · ' + dateRange
       : 'Sin movimientos registrados en este período.';
-    el('financeToday').replaceChildren(...flows(data.daily));
     el('financeSummary').replaceChildren(...flows(data), ...margin(data));
     el('financeMargin').replaceChildren(...margin(data));
     el('financeInvestment').replaceChildren(
@@ -157,10 +170,9 @@
       'Sin inversiones registradas.');
     entries = data.entries;
     renderEntries();
-    const trend = [...data.trend].reverse();
+    trend = [...data.trend].reverse();
     chart(trend);
-    table(el('financeTrend'), [['Fecha'], ['Ingresos', true], ['Gastos', true]], trend.map(row =>
-      [formatDate(row.date), pesos.format(row.income), pesos.format(row.expense)]));
+    renderTrend();
     table(el('financeCategories'), [['Categoría'], ['Tipo'], ['Importe', true]], data.categories.map(row =>
       [row.name, typeLabel(row.type), pesos.format(row.amount)]));
     table(el('financeStock'), [['Producto'], ['Unidades', true]], (data.stock || []).map(row =>
@@ -209,7 +221,25 @@
   });
   cycle.addEventListener('change', () => { selectedCycle = cycle.value; load(); });
   el('financeMovementSearch').addEventListener('input', renderEntries);
-  el('financeMovementType').addEventListener('change', renderEntries);
+  el('financeMovementType').addEventListener('change', () => {
+    renderEntries();
+    renderTrend();
+  });
+  el('financeOpenExpenses').addEventListener('click', () => {
+    const needsFullHistory = period !== 'all' || selectedCycle !== 'all';
+    period = 'all';
+    selectedCycle = 'all';
+    el('financeMovementType').value = 'expense';
+    el('financeMovementSearch').value = '';
+    activeView = 'movements';
+    showView();
+    el('financeHeading').focus();
+    if (needsFullHistory) load();
+    else {
+      renderEntries();
+      renderTrend();
+    }
+  });
   refresh.addEventListener('click', load);
   load();
 })();

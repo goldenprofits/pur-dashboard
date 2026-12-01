@@ -8,8 +8,8 @@
   <link rel="icon" href="/favicon.ico?v=pur1" sizes="any">
   <link rel="icon" href="/pur-isotipo.png?v=pur1" type="image/png" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="/styles.css?v=20261130-finanzas">
-  <link rel="stylesheet" href="/finance-overview.css?v=3">
-  <script src="/finance-overview.js?v=4" defer></script>
+  <link rel="stylesheet" href="/finance-overview.css?v=4">
+  <script src="/finance-overview.js?v=5" defer></script>
 </head>
 <body class="pur-control">
   <header class="finance-header">
@@ -31,7 +31,7 @@
     </nav>
     <main class="control-main">
       <div class="control-heading">
-        <h1 id="financeHeading">Control financiero</h1>
+        <h1 id="financeHeading" tabindex="-1">Control financiero</h1>
         <button class="control-button" id="financeRefresh" type="button">Actualizar</button>
       </div>
       <p id="financeStatus" class="control-status" role="status">Consultando PÜR Control…</p>
@@ -52,33 +52,33 @@
       <p id="financeCoverage" class="control-status" hidden></p>
       <div id="financePanels" hidden>
         <section id="controlHome" data-panel="home" aria-label="Inicio">
-          <h2>Hoy</h2>
-          <div id="financeToday" class="control-grid"></div>
-          <h2 id="financePeriodTitle">Todo el historial</h2>
+          <h2 id="financePeriodTitle">Acumulado de todo el historial</h2>
           <div id="financeSummary" class="control-grid"></div>
+          <button type="button" class="control-button" id="financeOpenExpenses">Ver historial de gastos</button>
         </section>
         <section id="controlDashboard" data-panel="dashboard" class="control-card" aria-labelledby="financeChartTitle" hidden>
           <h2 id="financeChartTitle">Evolución de ingresos y gastos</h2>
           <div id="financeChart" class="control-chart"></div>
         </section>
         <section id="controlMovements" data-panel="movements" aria-label="Movimientos" hidden>
+          <div class="control-filters control-detail-filters">
+            <label>Tipo
+              <select id="financeMovementType">
+                <option value="">Todos</option>
+                <option value="income">Ingresos</option>
+                <option value="expense">Gastos</option>
+              </select>
+            </label>
+            <label id="financeMovementSearchLabel" hidden>Buscar <input type="search" id="financeMovementSearch" placeholder="Categoría o nota"></label>
+          </div>
           <div class="control-card" id="financeMovementDetail" hidden>
             <h2>Detalle de movimientos</h2>
-            <div class="control-filters control-detail-filters">
-              <label>Buscar <input type="search" id="financeMovementSearch" placeholder="Categoría o nota"></label>
-              <label>Tipo
-                <select id="financeMovementType">
-                  <option value="">Todos</option>
-                  <option value="income">Ingresos</option>
-                  <option value="expense">Gastos</option>
-                </select>
-              </label>
-            </div>
             <p id="financeMovementCount" class="control-note" aria-live="polite"></p>
             <div class="control-scroll" id="financeEntries"></div>
           </div>
           <div class="control-card">
-            <h2>Totales por fecha</h2>
+            <h2 id="financeTrendTitle">Totales por fecha</h2>
+            <p id="financeDetailAccess" class="control-note" hidden>El detalle por movimiento está disponible en navegadores autorizados.</p>
             <div class="control-scroll" id="financeTrend"></div>
           </div>
         </section>
