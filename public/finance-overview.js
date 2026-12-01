@@ -1,0 +1,174 @@
+(() => {
+  'use strict';
+  const el = id => document.getElementById(id);
+  const cycle = el('financeCycle');
+  const refresh = el('financeRefresh');
+  const views = [...document.querySelectorAll('[data-view]')];
+  const panels = [...document.querySelectorAll('[data-panel]')];
+  const periods = [...document.querySelectorAll('[data-period]')];
+  const captions = { day: 'Hoy', week: 'Últimos 7 días', month: 'Este mes', quarter: 'Este trimestre', year: 'Este año', all: 'Todo el período' };
+  const pesos = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
+  const dollars = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'USD', currencyDisplay: 'code' });
+  const number = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+  const time = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Cordoba' });
+  let period = 'month';
+  let activeView = 'home';
+  let selectedCycle, controller, loaded;
+
+  function element(tag, text = '', className) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+
+  function card(label, value, detail, tone) {
+    const item = element('article', '', 'control-card');
+    item.append(element('p', label, 'control-label'), element('p', value, ['control-value', tone].filter(Boolean).join(' ')));
+    if (detail) item.append(element('p', detail, 'control-note'));
+    return item;
+  }
+
+  function flows(data) {
+    return [
+      card('Ingresos', pesos.format(data.income.ars), dollars.format(data.income.usd), 'control-income'),
+      card('Gastos', pesos.format(data.expense.ars), dollars.format(data.expense.usd), 'control-expense')
+    ];
+  }
+
+  function margin(data) {
+    return [
+      card('Margen neto', pesos.format(data.result.ars), dollars.format(data.result.usd),
+        data.result.ars < 0 ? 'control-expense' : 'control-income'),
+      card('% Margen', data.margin === null ? '—' : number.format(data.margin) + '%', '',
+        data.margin < 0 ? 'control-expense' : 'control-accent')
+    ];
+  }
+
+  function table(target, columns, rows, empty = 'Sin movimientos en este período.') {
+    if (!rows.length) {
+      target.replaceChildren(element('p', empty, 'control-empty'));
+      return;
+    }
+    const content = element('table');
+    const header = content.createTHead().insertRow();
+    for (const [name, numeric] of columns) {
+      const cell = element('th', name, numeric ? 'amount' : '');
+      cell.scope = 'col';
+      header.append(cell);
+    }
+    const body = content.createTBody();
+    for (const row of rows) {
+      const line = body.insertRow();
+      row.forEach((value, index) => {
+        const cell = line.insertCell();
+        cell.textContent = value;
+        if (columns[index][1]) cell.className = 'amount';
+      });
+    }
+    target.replaceChildren(content);
+  }
+
+  const formatDate = date => date.split('-').reverse().join('/');
+  function chart(rows) {
+    const target = el('financeChart');
+    if (!rows.length) {
+      target.replaceChildren(element('p', 'Sin movimientos en este período.', 'control-empty'));
+      return;
+    }
+    const max = rows.reduce((highest, row) => Math.max(highest, row.income, row.expense), 1);
+    target.replaceChildren(...rows.map(row => {
+      const date = formatDate(row.date);
+      const item = element('div', '', 'control-chart-row');
+      const bars = element('div', '', 'control-bars');
+      for (const [label, value, color] of [
+        ['Ingresos', row.income, 'control-income'], ['Gastos', row.expense, 'control-expense']
+      ]) {
+        const bar = element('div', '', 'control-bar ' + color);
+        const progress = element('progress');
+        progress.max = max;
+        progress.value = Math.max(0, value);
+        progress.setAttribute('aria-label', label + ' · ' + date + ' · ' + pesos.format(value));
+        bar.append(progress, element('span', pesos.format(value)));
+        bars.append(bar);
+      }
+      item.append(element('span', date), bars);
+      return item;
+    }));
+  }
+
+  function showView() {
+    for (const button of views) button.setAttribute('aria-pressed', String(button.dataset.view === activeView));
+    for (const panel of panels) panel.hidden = panel.dataset.panel !== activeView;
+    const current = views.find(button => button.dataset.view === activeView);
+    el('financeHeading').textContent = activeView === 'home' ? 'Control financiero' : current.textContent;
+    el('financeFilters').hidden = !loaded || ['investments', 'stock'].includes(activeView);
+  }
+
+  function render(data) {
+    cycle.replaceChildren(...[...data.cycles].reverse().map(item => new Option(item.nombre, item.id)),
+      new Option('Todo el historial', 'all'));
+    cycle.value = data.cycle || 'all';
+    for (const button of periods) button.setAttribute('aria-pressed', String(button.dataset.period === data.period));
+    el('financePeriodTitle').textContent = captions[data.period];
+    el('financeToday').replaceChildren(...flows(data.daily));
+    el('financeSummary').replaceChildren(...flows(data), ...margin(data));
+    el('financeMargin').replaceChildren(...margin(data));
+    el('financeInvestment').replaceChildren(
+      card('Capital invertido activo', pesos.format(data.investment), '', 'control-accent'),
+      card('Inversiones activas', number.format(data.active_investments))
+    );
+    const trend = [...data.trend].reverse();
+    chart(trend);
+    table(el('financeTrend'), [['Fecha'], ['Ingresos', true], ['Gastos', true]], trend.map(row =>
+      [formatDate(row.date), pesos.format(row.income), pesos.format(row.expense)]));
+    table(el('financeCategories'), [['Categoría'], ['Tipo'], ['Importe', true]], data.categories.map(row =>
+      [row.name, row.type === 'income' ? 'Ingreso' : 'Gasto', pesos.format(row.amount)]));
+    table(el('financeStock'), [['Producto'], ['Unidades', true]], (data.stock || []).map(row =>
+      [[row.name, row.variant].filter(Boolean).join(' · '), number.format(row.units)]),
+      data.stock ? 'Sin productos activos.' : 'Stock pendiente de actualización.');
+    const status = el('financeStatus');
+    status.textContent = (data.stale ? 'Última lectura' : 'Actualizado') + ' ' + time.format(new Date(data.updated_at));
+    status.dataset.warning = String(data.stale);
+    loaded = true;
+    el('financePanels').hidden = false;
+    showView();
+  }
+
+  async function load() {
+    controller?.abort();
+    const current = new AbortController();
+    controller = current;
+    const query = new URLSearchParams({ period });
+    if (selectedCycle) query.set('cycle', selectedCycle);
+    refresh.disabled = true;
+    const status = el('financeStatus');
+    status.dataset.warning = 'false';
+    status.textContent = 'Consultando PÜR Control…';
+    el('financePanels').hidden = true;
+    try {
+      const response = await fetch('/api/finance-overview?' + query, { signal: current.signal, credentials: 'omit' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      if (controller === current) render(data);
+    } catch (error) {
+      if (current.signal.aborted) return;
+      status.textContent = error.message || 'No se pudo consultar PÜR Control.';
+      status.dataset.warning = 'true';
+    } finally {
+      if (controller === current) refresh.disabled = false;
+    }
+  }
+
+  for (const button of views) button.addEventListener('click', () => {
+    activeView = button.dataset.view;
+    showView();
+  });
+  for (const button of periods) button.addEventListener('click', () => {
+    period = button.dataset.period;
+    load();
+  });
+  cycle.addEventListener('change', () => { selectedCycle = cycle.value; load(); });
+  refresh.addEventListener('click', load);
+  load();
+})();

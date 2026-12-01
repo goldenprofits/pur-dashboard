@@ -1,0 +1,74 @@
+const { test, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pur-finance-'));
+process.env.DATA_DIR = dir;
+const store = require('../lib/store');
+const { createFinanceOverview, rollup } = require('../lib/finance-overview');
+after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+test('finance totals respect month and cycle and keep active capital separate', () => {
+  const data = {
+    updated_at: '2026-11-30T23:00:00.000Z',
+    cycles: [
+      { id: 'previous', nombre: 'Ciclo anterior', fecha_inicio: '2026-10-01' },
+      { id: 'current', nombre: 'Ciclo vigente', fecha_inicio: '2026-11-15' }
+    ],
+    transactions: [
+      { date: '2026-11-13', type: 'income', amount_ars: 100, amount_usd: 1, note: 'Detalle privado' },
+      { date: '2026-11-14', type: 'expense', amount_ars: 20, amount_usd: 0.2 },
+      { date: '2026-11-15', type: 'income', amount_ars: '300', amount_usd: '3', categories: { name: 'Ventas' } },
+      { date: '2026-11-20', type: 'expense', amount_ars: 120, amount_usd: 1.2, categories: { name: 'Publicidad' } },
+      { date: '2026-12-01', type: 'income', amount_ars: 999, amount_usd: 9.99 }
+    ],
+    investments: [{ monto_invertido: 1000 }]
+  };
+  const report = rollup(data, 'month', 'current', '2026-11-30');
+  assert.deepEqual(report.income, { ars: 300, usd: 3 });
+  assert.deepEqual(report.expense, { ars: 120, usd: 1.2 });
+  assert.deepEqual(report.result, { ars: 180, usd: 1.8 });
+  assert.equal(report.margin, 60);
+  assert.equal(report.investment, 1000);
+  assert.equal(report.movements, 2);
+  assert.equal(rollup(data, 'month', 'previous', '2026-11-30').result.ars, 80);
+  assert.equal(rollup(data, 'week', 'current', '2026-11-30').movements, 0);
+  assert.equal(rollup(data, 'quarter', null, '2026-11-30').movements, 4);
+  assert.equal(rollup(data, 'month', 'current', '2026-11-20').daily.expense.ars, 120);
+  assert.doesNotMatch(JSON.stringify(rollup(data, 'all', null, '2026-11-30')), /Detalle privado|transactions|amount_ars/);
+});
+
+test('finance reuses its server session, rotates once, and sends selected read-only totals', async () => {
+  store.write('finance-read-session.json', {
+    source: 'previous-bootstrap-hash', refresh_token: 'previous-refresh', expires_at: 0
+  });
+  const calls = [];
+  const overview = createFinanceOverview({
+    PUR_FINANCE_URL: 'https://test.supabase.co', PUR_FINANCE_API_KEY: 'test-public-key'
+  }, async (url, options) => {
+    const { pathname, searchParams } = new URL(url);
+    calls.push(pathname);
+    if (pathname === '/auth/v1/token') {
+      assert.equal(options.method, 'POST');
+      assert.equal(JSON.parse(options.body).refresh_token, 'previous-refresh');
+      return Response.json({ access_token: 'test-access', refresh_token: 'next-refresh', expires_in: 3600 });
+    }
+    assert.equal(options.method, undefined);
+    assert.equal(options.headers.Authorization, 'Bearer test-access');
+    if (pathname.endsWith('/stock_products')) return Response.json([{ id: 'item-id', name: 'Pasta', variant: '' }]);
+    if (pathname.endsWith('/stock_balances')) return Response.json([
+      { product_id: 'item-id', quantity: 5, lot: 'private-lot' },
+      { product_id: 'item-id', quantity: 4 }
+    ]);
+    assert.doesNotMatch(searchParams.get('select'), /\*|note|user_id/);
+    return Response.json([]);
+  });
+  const [month, quarter] = await Promise.all([overview(), overview({ period: 'quarter' })]);
+  assert.equal(calls.filter(pathname => pathname === '/auth/v1/token').length, 1);
+  assert.equal(store.read('finance-read-session.json').refresh_token, 'next-refresh');
+  assert.equal(month.period, 'month');
+  assert.equal(quarter.period, 'quarter');
+  assert.deepEqual(month.stock, [{ name: 'Pasta', variant: '', units: 9 }]);
+  assert.doesNotMatch(JSON.stringify(month), /test-access|next-refresh|private-lot|item-id/);
+});

@@ -1,14 +1,17 @@
 <!doctype html>
-<html lang="es">
+<html lang="es-AR">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
   <title>Control financiero · PÜR</title>
   <link rel="icon" href="/favicon.ico?v=pur1" sizes="any">
   <link rel="icon" href="/pur-isotipo.png?v=pur1" type="image/png" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="/styles.css?v=20261130-finanzas">
+  <link rel="stylesheet" href="/finance-overview.css?v=2">
+  <script src="/finance-overview.js?v=2" defer></script>
 </head>
-<body class="finance-shell">
+<body class="pur-control">
   <header class="finance-header">
     <a href="/" class="logo"><img class="brand-logo" src="/pur-logo.png" alt="PÜR" width="112" height="34"></a>
     <nav class="finance-nav" aria-label="Secciones de PÜR">
@@ -16,15 +19,66 @@
       <a href="/finanzas" class="section-tab" aria-current="page">Control financiero</a>
       <a href="/tareas" class="section-tab">Tareas</a>
     </nav>
-    <a class="finance-external" href="https://pur-control-production.up.railway.app/" target="_blank" rel="noopener noreferrer">Abrir aparte ↗</a>
   </header>
-  <main class="finance-content" aria-label="Control financiero">
-    <iframe
-      title="PÜR Control"
-      src="https://pur-control-production.up.railway.app/"
-      sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals"
-      referrerpolicy="no-referrer"
-    ></iframe>
-  </main>
+  <div class="control-layout">
+    <nav class="control-nav" aria-label="Vistas de Control financiero">
+      <button type="button" data-view="home" aria-controls="controlHome" aria-pressed="true">Inicio</button>
+      <button type="button" data-view="dashboard" aria-controls="controlDashboard" aria-pressed="false">Dashboard</button>
+      <button type="button" data-view="movements" aria-controls="controlMovements" aria-pressed="false">Movimientos</button>
+      <button type="button" data-view="margin" aria-controls="controlMargin" aria-pressed="false">Rentabilidad</button>
+      <button type="button" data-view="investments" aria-controls="controlInvestments" aria-pressed="false">Inversiones</button>
+      <button type="button" data-view="stock" aria-controls="controlStock" aria-pressed="false">Stock &amp; Logística</button>
+    </nav>
+    <main class="control-main">
+      <div class="control-heading">
+        <h1 id="financeHeading">Control financiero</h1>
+        <button class="control-button" id="financeRefresh" type="button">Actualizar</button>
+      </div>
+      <p id="financeStatus" class="control-status" role="status">Consultando PÜR Control…</p>
+      <div id="financeFilters" class="control-filters" hidden>
+        <label>Ciclo
+          <select id="financeCycle"><option value="all">Todo el historial</option></select>
+        </label>
+        <div class="control-periods" role="group" aria-label="Período">
+          <button type="button" data-period="day" aria-pressed="false">Hoy</button>
+          <button type="button" data-period="week" aria-pressed="false">7 días</button>
+          <button type="button" data-period="month" aria-pressed="true">Mes</button>
+          <button type="button" data-period="quarter" aria-pressed="false">Trim.</button>
+          <button type="button" data-period="year" aria-pressed="false">Año</button>
+          <button type="button" data-period="all" aria-pressed="false">Todo</button>
+        </div>
+      </div>
+      <div id="financePanels" hidden>
+        <section id="controlHome" data-panel="home" aria-label="Inicio">
+          <h2>Hoy</h2>
+          <div id="financeToday" class="control-grid"></div>
+          <h2 id="financePeriodTitle">Este mes</h2>
+          <div id="financeSummary" class="control-grid"></div>
+        </section>
+        <section id="controlDashboard" data-panel="dashboard" class="control-card" aria-labelledby="financeChartTitle" hidden>
+          <h2 id="financeChartTitle">Evolución de ingresos y gastos</h2>
+          <div id="financeChart" class="control-chart"></div>
+        </section>
+        <section id="controlMovements" data-panel="movements" class="control-card" aria-labelledby="financeMovementsTitle" hidden>
+          <h2 id="financeMovementsTitle">Totales por fecha</h2>
+          <div class="control-scroll" id="financeTrend"></div>
+        </section>
+        <section id="controlMargin" data-panel="margin" aria-label="Rentabilidad" hidden>
+          <div id="financeMargin" class="control-grid"></div>
+          <div class="control-card">
+            <h2>Ingresos y gastos por categoría</h2>
+            <div class="control-scroll" id="financeCategories"></div>
+          </div>
+        </section>
+        <section id="controlInvestments" data-panel="investments" aria-label="Inversiones" hidden>
+          <div id="financeInvestment" class="control-grid"></div>
+        </section>
+        <section id="controlStock" data-panel="stock" class="control-card" aria-labelledby="financeStockTitle" hidden>
+          <h2 id="financeStockTitle">Unidades por producto</h2>
+          <div id="financeStock" class="control-scroll"></div>
+        </section>
+      </div>
+    </main>
+  </div>
 </body>
 </html>

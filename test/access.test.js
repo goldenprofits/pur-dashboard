@@ -87,16 +87,20 @@ test('the dashboard backup requires a scoped service key and excludes provider c
   assert.deepEqual(data.data['tasks.json'], []);
 });
 
-test('the finance tab embeds the live application without bypassing its login', async () => {
+test('the finance tab opens for a fresh browser and does not embed a sign-in screen', async () => {
   const dashboard = await (await fetch(base + '/')).text();
   assert.match(dashboard, /href="\/finanzas"[^>]*>Control financiero<\/a>/);
   const finance = await fetch(base + '/finanzas', { redirect: 'manual' });
   assert.equal(finance.status, 200);
-  assert.match(finance.headers.get('content-security-policy'), /frame-src https:\/\/pur-control-production\.up\.railway\.app;/);
+  assert.match(finance.headers.get('content-security-policy'), /frame-src 'none';/);
   const page = await finance.text();
-  assert.match(page, /<iframe\s+title="PÜR Control"\s+src="https:\/\/pur-control-production\.up\.railway\.app\/"/);
+  assert.doesNotMatch(page, /<iframe|<form|type="password"/);
+  assert.match(page, /finance-overview\.js\?v=2/);
   assert.match(page, /<a href="\/"[^>]*>Ventas<\/a>/);
-  assert.equal((await fetch(base + '/api/finance-overview')).status, 404);
+  const report = await fetch(base + '/api/finance-overview', { redirect: 'manual' });
+  assert.equal(report.status, 503);
+  assert.equal(report.headers.get('location'), null);
+  assert.equal((await fetch(base + '/api/finance-overview', { method: 'POST' })).status, 403);
 });
 
 test('existing maintenance sessions still support authorized cost updates', async () => {
