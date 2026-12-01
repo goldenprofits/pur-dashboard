@@ -20,6 +20,7 @@
   let selectedCycle = 'all';
   let controller, loaded, entries;
   let trend = [];
+  let showCurrencyDetails = false;
 
   function element(tag, text = '', className) {
     const node = document.createElement(tag);
@@ -35,16 +36,24 @@
     return item;
   }
 
+  function recorded(value, formatter, missing = 0) {
+    if (value === null || (missing && value === 0)) return '—';
+    return formatter.format(value) + (missing ? ' parcial' : '');
+  }
+
   function flows(data) {
+    const { expense, income } = data.currency_missing;
     return [
-      card('Gastos registrados', exactPesos.format(data.expense.ars), dollars.format(data.expense.usd), 'control-expense'),
-      card('Ingresos registrados', exactPesos.format(data.income.ars), dollars.format(data.income.usd), 'control-income')
+      card('Gastos registrados', recorded(data.expense.ars, exactPesos, expense.ars),
+        recorded(data.expense.usd, dollars, expense.usd), 'control-expense'),
+      card('Ingresos registrados', recorded(data.income.ars, exactPesos, income.ars),
+        recorded(data.income.usd, dollars, income.usd), 'control-income')
     ];
   }
 
   function margin(data) {
     return [
-      card('Margen neto', pesos.format(data.result.ars), dollars.format(data.result.usd),
+      card('Margen neto', recorded(data.result.ars, pesos), recorded(data.result.usd, dollars),
         data.result.ars < 0 ? 'control-expense' : 'control-income'),
       card('% Margen', data.margin === null ? '—' : number.format(data.margin) + '%', '',
         data.margin < 0 ? 'control-expense' : 'control-accent')
@@ -94,7 +103,7 @@
     el('financeMovementCount').textContent = number.format(rows.length) + ' de ' + number.format(entries.length) + ' movimientos';
     table(el('financeEntries'), [['Fecha'], ['Tipo'], ['Categoría'], ['ARS', true], ['USD', true], ['Nota']],
       rows.map(row => [formatDate(row.date), typeLabel(row.type), row.category,
-        exactPesos.format(row.ars), dollars.format(row.usd), row.note]));
+        recorded(row.ars, exactPesos), recorded(row.usd, dollars), row.note]));
   }
 
   function renderTrend() {
@@ -102,9 +111,14 @@
     const keys = type ? [type] : ['income', 'expense'];
     const labels = { income: 'Ingresos', expense: 'Gastos' };
     el('financeTrendTitle').textContent = type ? labels[type] + ' por fecha' : 'Totales por fecha';
-    const rows = trend.filter(row => !type || row[type] !== 0);
-    table(el('financeTrend'), [['Fecha'], ...keys.map(key => [labels[key], true])],
-      rows.map(row => [formatDate(row.date), ...keys.map(key => exactPesos.format(row[key]))]),
+    const rows = trend.filter(row => !type || row[type] !== 0 || row[type + '_usd'] !== 0);
+    const columns = keys.flatMap(key => showCurrencyDetails
+      ? [[labels[key] + ' ARS', true], [labels[key] + ' USD', true]] : [[labels[key], true]]);
+    table(el('financeTrend'), [['Fecha'], ...columns],
+      rows.map(row => [formatDate(row.date), ...keys.flatMap(key => {
+        const ars = recorded(row[key], exactPesos, row.missing[key].ars);
+        return showCurrencyDetails ? [ars, recorded(row[key + '_usd'], dollars, row.missing[key].usd)] : [ars];
+      })]),
       type ? 'Sin ' + labels[type].toLowerCase() + ' registrados en este período.' : undefined);
   }
 
@@ -140,15 +154,17 @@
       const date = formatDate(row.date);
       const item = element('div', '', 'control-chart-row');
       const bars = element('div', '', 'control-bars');
-      for (const [label, value, color] of [
-        ['Ingresos', row.income, 'control-income'], ['Gastos', row.expense, 'control-expense']
+      for (const [key, label, color] of [
+        ['income', 'Ingresos', 'control-income'], ['expense', 'Gastos', 'control-expense']
       ]) {
+        const value = row[key];
+        const shown = recorded(value, pesos, row.missing[key].ars);
         const bar = element('div', '', 'control-bar ' + color);
         const progress = element('progress');
         progress.max = max;
         progress.value = Math.max(0, value);
-        progress.setAttribute('aria-label', label + ' · ' + date + ' · ' + pesos.format(value));
-        bar.append(progress, element('span', pesos.format(value)));
+        progress.setAttribute('aria-label', label + ' · ' + date + ' · ' + shown);
+        bar.append(progress, element('span', shown));
         bars.append(bar);
       }
       item.append(element('span', date), bars);
@@ -163,6 +179,7 @@
     el('financeHeading').textContent = activeView === 'home' ? 'Control financiero' : current.textContent;
     el('financeFilters').hidden = !loaded || ['investments', 'stock'].includes(activeView);
     el('financeCoverage').hidden = el('financeFilters').hidden || activeView === 'wholesale';
+    el('financeCurrencyNote').hidden = el('financeCoverage').hidden || !showCurrencyDetails;
   }
 
   function render(data) {
@@ -176,6 +193,12 @@
     el('financeCoverage').textContent = data.movements
       ? number.format(data.movements) + ' movimientos · ' + dateRange
       : 'Sin movimientos registrados en este período.';
+    const missing = data.currency_missing;
+    const counts = ['ars', 'usd'].map(currency => [currency, missing.income[currency] + missing.expense[currency]]);
+    showCurrencyDetails = counts.some(([, count]) => count > 0);
+    el('financeCurrencyNote').textContent = counts.filter(([, count]) => count > 0).map(([currency, count]) =>
+      number.format(count) + (count === 1 ? ' movimiento sin importe en ' : ' movimientos sin importe en ') +
+      currency.toUpperCase()).join(' · ');
     el('financeSummary').replaceChildren(...flows(data), ...margin(data));
     renderWholesale(data.wholesale);
     el('financeMargin').replaceChildren(...margin(data));
@@ -195,8 +218,9 @@
     trend = [...data.trend].reverse();
     chart(trend);
     renderTrend();
-    table(el('financeCategories'), [['Categoría'], ['Tipo'], ['Importe', true]], data.categories.map(row =>
-      [row.name, typeLabel(row.type), pesos.format(row.amount)]));
+    table(el('financeCategories'), [['Categoría'], ['Tipo'], ['ARS', true], ...(showCurrencyDetails ? [['USD', true]] : [])],
+      data.categories.map(row => [row.name, typeLabel(row.type), recorded(row.amount, exactPesos, row.missing.ars),
+        ...(showCurrencyDetails ? [recorded(row.amount_usd, dollars, row.missing.usd)] : [])]));
     table(el('financeStock'), [['Producto'], ['Unidades', true]], (data.stock || []).map(row =>
       [[row.name, row.variant].filter(Boolean).join(' · '), number.format(row.units)]),
       data.stock ? 'Sin productos activos.' : 'Stock pendiente de actualización.');
@@ -219,6 +243,7 @@
     status.textContent = 'Consultando PÜR Control…';
     el('financePanels').hidden = true;
     el('financeCoverage').hidden = true;
+    el('financeCurrencyNote').hidden = true;
     try {
       const response = await fetch('/api/finance-overview?' + query, { signal: current.signal });
       const data = await response.json();

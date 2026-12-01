@@ -41,7 +41,8 @@ app.put('/api/internal/finance-history', (req, res, next) => {
   next();
 }, express.json({ limit: '512kb' }), async (req, res) => {
   try {
-    res.json(await financeOverview.importHistory(req.body, req.query.dry_run === '1'));
+    const importHistory = req.query.mode === 'append-expenses' ? financeOverview.importExpenses : financeOverview.importHistory;
+    res.json(await importHistory(req.body, req.query.dry_run === '1'));
   } catch (error) {
     res.status(422).json({ error: error.message });
   }

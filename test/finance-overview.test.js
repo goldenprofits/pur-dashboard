@@ -7,7 +7,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pur-finance-'));
 process.env.DATA_DIR = dir;
 const store = require('../lib/store');
 const { createFinanceOverview, rollup } = require('../lib/finance-overview');
-const { HISTORY_FILE, reconcileHistory, validateHistory } = require('../lib/finance-history');
+const { HISTORY_FILE, reconcileHistory, validateHistory, appendExpenses } = require('../lib/finance-history');
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test('finance totals respect month and cycle and keep active capital separate', () => {
@@ -146,4 +146,35 @@ test('finance shows wholesale remittances and links a unique later cash amount w
   data.manualSales.push({ ...sale, date: '2026-10-22' });
   assert.equal(rollup(data, 'all', null, '2026-12-01').wholesale.matched, 0);
   assert.equal(rollup(data, 'month', null, '2026-12-01').wholesale.orders, 0);
+});
+
+test('historical expenses retain original currencies and reimports cannot duplicate their references', () => {
+  const date = '2025-12-03';
+  const today = '2026-12-01';
+  const history = validateHistory({ transactions: [{
+    date: '2026-02-15', type: 'income', category: 'Ventas', amount_ars: 120, amount_usd: 1, note: ''
+  }], investments: [], cycles: [] }, today);
+  const live = { transactions: [], investments: [], cycles: [] };
+  const meta = { date, type: 'expense', category: 'Publicidad', source_ref: 'meta-ads:1-2',
+    amount_ars: null, amount_usd: 15.04, note: 'Cargo de publicidad' };
+  const market = { date, type: 'expense', category: 'Comisiones', source_ref: 'mercadolibre:123:comision',
+    amount_ars: 300.5, amount_usd: null, note: 'Comisión real' };
+
+  const written = appendExpenses(history, live, [meta, market], today);
+  assert.equal(written.audit.new_entries, 2);
+  assert.equal(written.snapshot.from, date);
+  assert.equal(written.snapshot.to, history.to);
+  const report = rollup(written.snapshot, 'previous-year', null, today, true);
+  assert.deepEqual(report.expense, { ars: 300.5, usd: 15.04 });
+  assert.deepEqual(report.currency_missing.expense, { ars: 1, usd: 1 });
+  assert.deepEqual(report.result, { ars: null, usd: null });
+  assert.equal(report.trend[0].expense_usd, 15.04);
+  assert.equal(report.entries.find(row => row.category === 'Publicidad').ars, null);
+  const repeated = appendExpenses(written.snapshot, live, [meta, market], today);
+  assert.equal(repeated.audit.existing_entries, 2);
+  assert.equal(repeated.audit.new_entries, 0);
+  assert.throws(() => appendExpenses(written.snapshot, live, [{ ...meta, amount_usd: 14 }], today), /otros valores/);
+  assert.throws(() => appendExpenses(history, live, [meta, meta], today), /repetidas/);
+  assert.throws(() => appendExpenses(history, { ...live,
+    transactions: [written.snapshot.transactions.find(row => row.source_ref === meta.source_ref)] }, [meta], today), /coincidencias/);
 });
