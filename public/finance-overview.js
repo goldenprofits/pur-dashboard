@@ -16,7 +16,7 @@
   const number = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
   const time = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Cordoba' });
   let period = 'all';
-  let activeView = 'home';
+  let activeView = location.hash === '#mayorista' ? 'wholesale' : 'home';
   let selectedCycle = 'all';
   let controller, loaded, entries;
   let trend = [];
@@ -108,6 +108,27 @@
       type ? 'Sin ' + labels[type].toLowerCase() + ' registrados en este período.' : undefined);
   }
 
+  function renderWholesale(wholesale) {
+    el('financeWholesaleSummary').replaceChildren(
+      card('Ventas mayoristas', exactPesos.format(wholesale.revenue),
+        number.format(wholesale.orders) + ' ventas · ' + number.format(wholesale.units) + ' unidades', 'control-accent'),
+      card('Ventas sin ingreso identificado', exactPesos.format(wholesale.pending_amount),
+        number.format(wholesale.pending) + ' pendientes de conciliar', 'control-expense')
+    );
+    el('financeWholesaleDetail').hidden = !wholesale.entries;
+    if (!wholesale.entries) return;
+    const rows = wholesale.entries.map(sale => {
+      const items = sale.items.map(item => {
+        const price = item.unit_price_cents == null ? '' : ' a ' + exactPesos.format(item.unit_price_cents / 100) + ' c/u';
+        return number.format(item.units) + ' × ' + item.product + price;
+      }).join(' · ');
+      const income = sale.income_date ? 'Coincide por importe · ' + formatDate(sale.income_date) : 'Sin ingreso identificado';
+      return [formatDate(sale.date), sale.customer, items, exactPesos.format(sale.revenue), income];
+    });
+    table(el('financeWholesaleEntries'), [['Fecha del remito'], ['Cliente'], ['Productos'],
+      ['Total ARS', true], ['Ingreso de caja']], rows, 'Sin ventas mayoristas en este período.');
+  }
+
   function chart(rows) {
     const target = el('financeChart');
     if (!rows.length) {
@@ -141,7 +162,7 @@
     const current = views.find(button => button.dataset.view === activeView);
     el('financeHeading').textContent = activeView === 'home' ? 'Control financiero' : current.textContent;
     el('financeFilters').hidden = !loaded || ['investments', 'stock'].includes(activeView);
-    el('financeCoverage').hidden = el('financeFilters').hidden;
+    el('financeCoverage').hidden = el('financeFilters').hidden || activeView === 'wholesale';
   }
 
   function render(data) {
@@ -156,6 +177,7 @@
       ? number.format(data.movements) + ' movimientos · ' + dateRange
       : 'Sin movimientos registrados en este período.';
     el('financeSummary').replaceChildren(...flows(data), ...margin(data));
+    renderWholesale(data.wholesale);
     el('financeMargin').replaceChildren(...margin(data));
     el('financeInvestment').replaceChildren(
       card('Capital invertido activo', pesos.format(data.investment), '', 'control-accent'),

@@ -79,6 +79,7 @@
     const row = byId('salesItemTemplate').content.firstElementChild.cloneNode(true);
     row.querySelector('[name=product]').value = item.product ?? '';
     row.querySelector('[name=units]').value = item.units ?? '';
+    row.querySelector('[name=unit_price]').value = item.unit_price_cents == null ? '' : item.unit_price_cents / 100;
     row.querySelector('button').addEventListener('click', () => {
       row.remove();
       updateItemControls();
@@ -134,7 +135,10 @@
         ...(sale.active ? [] : ['Anulada'])
       ].join(' · ');
       const products = document.createElement('p');
-      products.textContent = sale.items.map(item => `${item.units} × ${item.product}`).join(' · ');
+      products.textContent = sale.items.map(item => {
+        const price = item.unit_price_cents == null ? '' : ` a ${pesos.format(item.unit_price_cents / 100)} c/u`;
+        return `${item.units} × ${item.product}${price}`;
+      }).join(' · ');
       details.append(customer, description, products);
       const edit = document.createElement('button');
       edit.type = 'button';
@@ -213,10 +217,14 @@
     event.preventDefault();
     if (saving) return;
     const fields = form.elements;
-    const items = [...itemRows.children].map(row => ({
-      product: row.querySelector('[name=product]').value,
-      units: row.querySelector('[name=units]').valueAsNumber
-    }));
+    const items = [...itemRows.children].map(row => {
+      const price = row.querySelector('[name=unit_price]');
+      return {
+        product: row.querySelector('[name=product]').value,
+        units: row.querySelector('[name=units]').valueAsNumber,
+        unit_price: price.value === '' ? null : price.valueAsNumber
+      };
+    });
     const sale = {
       id: editing?.id ?? draftId, version: editing?.version,
       channel: fields.channel.value, date: fields.date.value, customer: fields.customer.value,

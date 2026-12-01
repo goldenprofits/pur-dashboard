@@ -8,8 +8,8 @@
   <link rel="icon" href="/favicon.ico?v=pur1" sizes="any">
   <link rel="icon" href="/pur-isotipo.png?v=pur1" type="image/png" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="/styles.css?v=20261130-finanzas">
-  <link rel="stylesheet" href="/finance-overview.css?v=4">
-  <script src="/finance-overview.js?v=5" defer></script>
+  <link rel="stylesheet" href="/finance-overview.css?v=5">
+  <script src="/finance-overview.js?v=6" defer></script>
 </head>
 <body class="pur-control">
   <header class="finance-header">
@@ -25,6 +25,7 @@
       <button type="button" data-view="home" aria-controls="controlHome" aria-pressed="true">Inicio</button>
       <button type="button" data-view="dashboard" aria-controls="controlDashboard" aria-pressed="false">Dashboard</button>
       <button type="button" data-view="movements" aria-controls="controlMovements" aria-pressed="false">Movimientos</button>
+      <button type="button" data-view="wholesale" aria-controls="controlWholesale" aria-pressed="false">Ventas mayoristas</button>
       <button type="button" data-view="margin" aria-controls="controlMargin" aria-pressed="false">Rentabilidad</button>
       <button type="button" data-view="investments" aria-controls="controlInvestments" aria-pressed="false">Inversiones</button>
       <button type="button" data-view="stock" aria-controls="controlStock" aria-pressed="false">Stock &amp; Logística</button>
@@ -87,6 +88,14 @@
           <div class="control-card">
             <h2>Ingresos y gastos por categoría</h2>
             <div class="control-scroll" id="financeCategories"></div>
+          </div>
+        </section>
+        <section id="controlWholesale" data-panel="wholesale" aria-label="Ventas mayoristas" hidden>
+          <div id="financeWholesaleSummary" class="control-grid"></div>
+          <div id="financeWholesaleDetail" class="control-card" hidden>
+            <h2>Ventas e ingresos de caja</h2>
+            <p class="control-note" id="financeWholesaleNote">La coincidencia se basa en el importe. La fecha de venta corresponde al remito.</p>
+            <div class="control-scroll" id="financeWholesaleEntries"></div>
           </div>
         </section>
         <section id="controlInvestments" data-panel="investments" aria-label="Inversiones" hidden>

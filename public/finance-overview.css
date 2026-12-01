@@ -50,7 +50,7 @@
 .control-detail-filters input { width: min(190px, 55vw); }
 #financeMovementDetail { margin-bottom: 12px; }
 #financeMovementCount { margin-bottom: 5px; }
-#financeDetailAccess { margin-bottom: 8px; }
+#financeDetailAccess, #financeWholesaleNote { margin-bottom: 8px; }
 .control-periods { display: flex; flex-wrap: wrap; border-radius: 9px; padding: 3px; gap: 2px; background: #1c1c1c; }
 .control-periods button { padding: 4px 7px; white-space: nowrap; font-size: 12px; }
 .control-periods button[aria-pressed=true] { color: var(--control-text); background: #303030; }

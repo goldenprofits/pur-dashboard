@@ -157,7 +157,7 @@ test('manual sales keep customers private and consolidate only active sales in t
   const json = { 'Content-Type': 'application/json' };
   const draft = {
     id: randomUUID(), date, channel: 'wholesale', customer: 'Comercio <privado>',
-    items: [{ product: 'Pasta', units: 12 }, { product: 'Gummies', units: 6 }],
+    items: [{ product: 'Pasta', units: 12, unit_price: 8249.5 }, { product: 'Gummies', units: 6 }],
     revenue: 150000.25, cost: 75000
   };
   const send = (method, url, body, headers = json) =>
@@ -197,6 +197,7 @@ test('manual sales keep customers private and consolidate only active sales in t
   const entries = await (await send('GET', route + todayQuery, null, admin)).json();
   assert.equal(entries.length, 2);
   assert.equal(entries.find(entry => entry.id === draft.id).customer, draft.customer);
+  assert.equal(entries.find(entry => entry.id === draft.id).items[0].unit_price_cents, 824950);
   assert.equal((await send('PUT', route + '/' + draft.id, { ...draft, version: 1, active: false }, admin)).status, 200);
   assert.equal((await send('PUT', route + '/' + draft.id, { ...draft, version: 1 }, admin)).status, 409);
   assert.equal((await summary()).wholesale.orders, 0);

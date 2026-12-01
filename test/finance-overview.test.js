@@ -122,3 +122,28 @@ test('finance reads its saved history when the live provider is unavailable', as
   assert.equal(report.movements, 1);
   assert.equal(report.stale, true);
 });
+
+test('finance shows wholesale remittances and links a unique later cash amount without adding revenue again', () => {
+  const cash = { date: '2026-11-21', type: 'income', amount_ars: 500, amount_usd: 5, categories: { name: 'Venta Mayorista' } };
+  const sale = {
+    date: '2026-10-19', channel: 'wholesale', customer: 'Cliente de prueba', revenue_cents: 50000,
+    active: true, cost_cents: null, items: [{ product: 'Pasta', units: 2, unit_price_cents: 25000 }]
+  };
+  const data = {
+    transactions: [cash], cycles: [], investments: [],
+    manualSales: [sale, { ...sale, date: '2026-10-21', revenue_cents: 60000 }]
+  };
+  const publicReport = rollup(data, 'all', null, '2026-12-01');
+  assert.equal(publicReport.income.ars, 500);
+  assert.equal(publicReport.wholesale.revenue, 1100);
+  assert.equal(publicReport.wholesale.matched, 1);
+  assert.equal(publicReport.wholesale.pending_amount, 600);
+  assert.ok(!Object.hasOwn(publicReport.wholesale, 'entries'));
+  const owner = rollup(data, 'all', null, '2026-12-01', true);
+  assert.equal(owner.wholesale.entries[0].income_date, null);
+  assert.equal(owner.wholesale.entries[1].income_date, cash.date);
+  assert.equal(owner.wholesale.entries[1].items[0].unit_price_cents, 25000);
+  data.manualSales.push({ ...sale, date: '2026-10-22' });
+  assert.equal(rollup(data, 'all', null, '2026-12-01').wholesale.matched, 0);
+  assert.equal(rollup(data, 'month', null, '2026-12-01').wholesale.orders, 0);
+});

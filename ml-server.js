@@ -8,7 +8,7 @@ const { ledger, arDate } = require('./lib/ledger');
 const { performance } = require('./lib/performance');
 const { validateReview } = require('./lib/annual-review');
 const { validateSnapshot } = require('./lib/meta-recovery');
-const { isSaleId, validDate, validateSale, summarizeSales } = require('./lib/manual-sales');
+const { SALES_FILE, isSaleId, validDate, validateSale, summarizeSales } = require('./lib/manual-sales');
 const { equal, serviceAuthorized } = require('./lib/access-credentials');
 const { getDevice, mountTeamRoutes } = require('./lib/team-access');
 const tasks = require('./lib/tasks');
@@ -105,7 +105,6 @@ function dates(query) {
   return { from, to };
 }
 
-const salesFile = 'manual-sales.json';
 app.get('/api/internal/backup', (req, res) => {
   if (!serviceAuthorized(req, secret, 'dashboard-backup')) return res.sendStatus(403);
   res.json({
@@ -113,7 +112,7 @@ app.get('/api/internal/backup', (req, res) => {
     captured_at: new Date().toISOString(),
     commit: process.env.RAILWAY_GIT_COMMIT_SHA || null,
     data: {
-      'manual-sales.json': store.read(salesFile, []),
+      [SALES_FILE]: store.read(SALES_FILE, []),
       'tasks.json': tasks.readTasks(),
       'settings.json': settings,
       'annual-review.json': store.read('annual-review.json', null),
@@ -125,7 +124,7 @@ app.get('/api/manual-sales/summary', (req, res) => {
   let range;
   try { range = dates(req.query); }
   catch (error) { return res.status(400).json({ error: error.message }); }
-  const entries = store.read(salesFile, []);
+  const entries = store.read(SALES_FILE, []);
   res.json({ ...range, channels: summarizeSales(entries, range.from, range.to) });
 });
 
@@ -133,7 +132,7 @@ app.get('/api/manual-sales/entries', (req, res) => {
   let range;
   try { range = dates(req.query); }
   catch (error) { return res.status(400).json({ error: error.message }); }
-  const entries = store.read(salesFile, [])
+  const entries = store.read(SALES_FILE, [])
     .filter(sale => sale.date >= range.from && sale.date <= range.to)
     .sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
   res.json(entries);
@@ -145,7 +144,7 @@ function saveManualSale(req, res) {
   let sale;
   try { sale = validateSale(req.body); }
   catch (error) { return res.status(400).json({ error: error.message }); }
-  const entries = store.read(salesFile, []);
+  const entries = store.read(SALES_FILE, []);
   const index = entries.findIndex(entry => entry.id === id);
   const existing = entries[index];
   if (req.method === 'POST' && existing) {
@@ -164,7 +163,7 @@ function saveManualSale(req, res) {
   const entry = { ...sale, id, version: (existing?.version || 0) + 1, created_at: existing?.created_at || now };
   if (existing) entries[index] = entry;
   else entries.push(entry);
-  store.write(salesFile, entries);
+  store.write(SALES_FILE, entries);
   res.status(existing ? 200 : 201).json({ id, version: entry.version });
 }
 app.post('/api/manual-sales/entries', saveManualSale);
