@@ -258,3 +258,4 @@ h1, .control-value, .control-movement-money strong { font-family: 'Space Grotesk
 .control-stock-metrics .control-label { text-transform: none; letter-spacing: 0; }
 @media(max-width: 1100px) { .control-stock-metrics { grid-template-columns: repeat(3,minmax(0,1fr)); } }
 @media(max-width: 600px) { .control-stock-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+.control-receipt-actions { display: flex; gap: 7px; flex-wrap: wrap; }

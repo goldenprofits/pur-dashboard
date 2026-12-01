@@ -16,6 +16,7 @@ const { createFullStock } = require('./lib/full-stock');
 const { createFinanceOverview } = require('./lib/finance-overview');
 const { HISTORY_FILE } = require('./lib/finance-history');
 const { REGISTER_FILE } = require('./lib/finance-register');
+const { TYPES: RECEIPT_TYPES, saveReceiptFile, readReceiptFile, listReceiptFiles } = require('./lib/finance-receipts');
 const legacyApp = require('./server');
 const app = express();
 app.set('trust proxy', 1);
@@ -111,6 +112,25 @@ app.post('/api/finance/stock', async (req, res) => {
     res.status(422).json({ error: error.message });
   }
 });
+const receiptFileRoute = '/api/finance/stock/receipts/:id/:slot';
+app.get(receiptFileRoute, (req, res) => {
+  if (!req.canEditFinance) return res.sendStatus(403);
+  const file = readReceiptFile(req.params.id, req.params.slot);
+  if (!file) return res.sendStatus(404);
+  res.attachment(file.name).type(file.type).send(Buffer.from(file.data, 'base64'));
+});
+app.post(receiptFileRoute, (req, res, next) => {
+  if (!req.canEditFinance) return res.sendStatus(403);
+  next();
+}, express.raw({ type: Object.keys(RECEIPT_TYPES), limit: '3mb' }), (req, res) => {
+  try {
+    const file = saveReceiptFile(req.params.id, req.params.slot, req.get('content-type')?.split(';')[0], req.body);
+    if (!file) return res.sendStatus(404);
+    res.status(201).json(file);
+  } catch (error) {
+    res.status(422).json({ error: error.message });
+  }
+});
 const financeWrite = (kind) => async (req, res) => {
   if (!req.canEditFinance) return res.sendStatus(403);
   try {
@@ -157,7 +177,8 @@ app.get('/api/internal/backup', (req, res) => {
       'meta-snapshot.json': store.read('meta-snapshot.json', null),
       [HISTORY_FILE]: store.read(HISTORY_FILE, null),
       [REGISTER_FILE]: store.read(REGISTER_FILE, null)
-    }
+    },
+    receipt_files: listReceiptFiles()
   });
 });
 app.get('/api/manual-sales/summary', (req, res) => {

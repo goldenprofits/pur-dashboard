@@ -266,13 +266,19 @@ test('a finance-only browser can record, edit and remove movements without gaini
 });
 
 test('stock transfers, sales and collections keep inventory and financial movements consistent', async () => {
+  const store = require('../lib/store');
+  const { HISTORY_FILE, validateHistory } = require('../lib/finance-history');
+  const today = arDate(new Date().toISOString());
+  store.write(HISTORY_FILE, { ...validateHistory({
+    transactions: [{ date: today, type:'income', category: 'BBVA', amount_ars: 1590, amount_usd: 1, note: '' }],
+    investments: [], cycles: []
+  }, today), saved_at: new Date().toISOString() });
   const grant = invite(process.env.SESSION_SECRET, 'Finanzas de prueba', 'finance');
   const activation = await fetch(base + '/api/team/activate', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ invite: grant, next: '/finanzas' })
   });
   const cookie = activation.headers.get('set-cookie').split(';')[0];
-  const today = arDate(new Date().toISOString());
   const url = base + '/api/finance/stock';
   const send = value => fetch(url, { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: randomUUID(), date: today, ...value }) });
@@ -292,7 +298,15 @@ test('stock transfers, sales and collections keep inventory and financial moveme
     discount: 10, commission: 5, commercial: 0, items: [item(0, 3, 100)] });
   const collection = await save({ kind: 'collection', sale, amount: 120, category: 'BBVA', method: 'Efectivo' });
   assert.equal((await send({ kind: 'collection', sale, amount: 171, method: 'Efectivo' })).status, 422);
-  await save({ kind: 'receipt', parent: sale, sender: 'PÜR', recipient: 'Cliente prueba' });
+  const receipt = await save({ kind: 'receipt', parent: sale, sender: 'PÜR', recipient: 'Cliente prueba' });
+  const file = url + '/receipts/' + receipt + '/signature';
+  const pdf = '%PDF-1.4\n%%EOF';
+  const upload = await fetch(file, { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/pdf' }, body: pdf });
+  assert.equal(upload.status, 201);
+  assert.equal((await fetch(file)).status, 403);
+  const download = await fetch(file, { headers: { Cookie: cookie } });
+  assert.equal(await download.text(), pdf);
+  assert.match(download.headers.get('content-disposition'), /^attachment/);
   const path = base + '/api/finance-overview?view=stock&period=all&cycle=all';
   assert.equal((await (await fetch(path)).json()).logistics, undefined);
   const report = await (await fetch(path, { headers: { Cookie: cookie } })).json();

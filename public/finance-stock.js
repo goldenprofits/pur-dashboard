@@ -127,6 +127,37 @@
           nameOf('locations',row.from),nameOf('locations',row.to),row.note || '—']),null,'Sin registros todavía.');
   }
 
+  function receiptFilePath(id, slot) {
+    return '/api/finance/stock/receipts/' + encodeURIComponent(id) + '/' + slot;
+  }
+
+  function fileField(label, slot) {
+    return field(label,slot,{ type:'file',required:false,attributes:{accept:'.pdf,.jpg,.jpeg,.png,.webp'} });
+  }
+
+  async function uploadReceiptFiles(id, files) {
+    for (const [slot,file] of files) {
+      const response = await fetch(receiptFilePath(id,slot),{ method:'POST', headers:{ 'Content-Type':file.type }, body:file });
+      if (!response.ok) {
+        if (response.status === 413) throw new Error('El archivo supera 3 MB.');
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload.error || 'Probá con un PDF o una imagen JPG, PNG o WebP.');
+      }
+    }
+  }
+
+  function receiptActions(row) {
+    const node = ui.element('div','','control-receipt-actions');
+    node.append(ui.button('Imprimir',() => printReceipt(row)),ui.button('Adjuntar',() => openForm('attachments',row)));
+    for (const [slot,label] of [['attachment','Descargar adjunto'],['signature','Descargar comprobante']]) {
+      if (!row.files?.[slot]) continue;
+      const link = ui.element('a',label,'control-button');
+      link.href = receiptFilePath(row.id,slot);
+      node.append(link);
+    }
+    return node;
+  }
+
   function render(report = data) {
     data = report;
     stock = report.logistics;
@@ -158,7 +189,7 @@
         .sort((a,b) => a.due.localeCompare(b.due)).map(row =>
         [nameOf('contacts',row.customer),ui.date(row.due),money(row.total),money(row.paid),money(row.pending)]),'collection'),
       receipts: () => tableCard('Remitos',['Fecha','Remitente','Destinatario','Recibió','Acción'],stock.receipts.map(row =>
-        [ui.date(row.date),row.sender,row.recipient,row.receivedBy || '—',ui.button('Imprimir',() => printReceipt(row))]),'receipt'),
+        [ui.date(row.date),row.sender,row.recipient,row.receivedBy || '—',receiptActions(row)]),'receipt'),
       history,
       margin: () => tableCard('Rentabilidad de las ventas',['Fecha','Cliente','Ventas ARS','Comisiones ARS','Costos comerciales ARS','Margen ARS'],
         stock.sales.map(row => [ui.date(row.date),nameOf('contacts',row.customer),money(row.total),money(row.commission),money(row.commercial),money(stockMargin(row))]))
@@ -208,11 +239,12 @@
     target.append(row);
   }
 
-  function openForm(kind, product = null) {
+  function openForm(kind, record = null) {
     if (!stock) return;
     const dialog = ui.el('financeStockDialog');
     const body = ui.el('financeStockForm');
-    ui.el('financeStockTitle').textContent = product ? 'Editar producto' : titles[kind];
+    const product = kind === 'product' ? record : null;
+    ui.el('financeStockTitle').textContent = product ? 'Editar producto' : kind === 'attachments' ? 'Adjuntar comprobantes' : titles[kind];
     const form = ui.element('form','','control-stock-form');
     let items;
     let blocked = '';
@@ -232,7 +264,10 @@
       if (!parents.length) blocked = 'Registrá un movimiento de stock o una venta primero.';
       form.append(field('Movimiento o venta asociada','parent',{options:parents}),dated('Fecha','date'),
         field('Remitente','sender',{value:'PÜR Nootropics Co.'}),field('Destinatario','recipient'),
-        field('Recibió','receivedBy',{required:false}),dated('Fecha de recepción','receivedDate','',false), notes());
+        field('Recibió','receivedBy',{required:false}),dated('Fecha de recepción','receivedDate','',false), fileField('Adjunto','attachment'),
+        fileField('Firma o comprobante de recepción','signature'), notes());
+    } else if (kind === 'attachments') {
+      form.append(fileField('Adjunto','attachment'),fileField('Firma o comprobante de recepción','signature'));
     } else if (kind === 'collection') {
       const pending = stock.sales.filter(row => row.pending > 0);
       if (!pending.length) blocked = 'Todavía no hay ventas con saldo pendiente.';
@@ -283,13 +318,17 @@
     submit.disabled = Boolean(blocked);
     actions.append(ui.button('Cancelar',() => dialog.close()),submit);
     form.append(error,actions);
-    const id = crypto.randomUUID();
+    const id = record?.id && kind === 'attachments' ? record.id : crypto.randomUUID();
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (submit.disabled) return;
       submit.disabled = true;
       error.hidden = true;
       const fields = new FormData(form);
+      const files = ['attachment','signature'].map(slot => [slot,fields.get(slot)])
+        .filter(([,file]) => file?.size);
+      fields.delete('attachment');
+      fields.delete('signature');
       const values = Object.fromEntries(fields);
       for (const key of ['cost','price','pack','minimum','amount','discount','commission','commercial']) {
         if (key in values) values[key] = values[key] === '' ? null : Number(values[key]);
@@ -297,7 +336,13 @@
       if (items) values.items = [...items.children].map(row => Object.fromEntries(
         [...row.querySelectorAll('input,select')].map(input => [input.name,input.type === 'number' ? input.valueAsNumber : input.value])));
       try {
-        await ui.editApi('stock','POST',{id,kind,...values,productId:product?.id});
+        if (files.some(([,file]) => file.size > 3 * 1024 * 1024)) throw new Error('Cada archivo admite hasta 3 MB.');
+        if (kind === 'attachments' && !files.length) throw new Error('Seleccioná al menos un archivo.');
+        if (kind !== 'attachments') await ui.editApi('stock','POST',{id,kind,...values,productId:product?.id});
+        if (kind === 'receipt' || kind === 'attachments') {
+          try { await uploadReceiptFiles(id,files); }
+          catch (failure) { await ui.load(); throw failure; }
+        }
         dialog.close();
         ui.toast('Operación guardada.');
         await ui.load();
