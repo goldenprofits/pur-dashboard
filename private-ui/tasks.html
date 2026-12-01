@@ -8,8 +8,8 @@
   <link rel="icon" href="/favicon.ico?v=pur1">
   <link rel="icon" href="/pur-isotipo.png?v=pur1" type="image/png" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="/styles.css?v=20261130-finanzas">
-  <link rel="stylesheet" href="/tasks.css?v=1">
-  <script src="/tasks.js?v=1" defer></script>
+  <link rel="stylesheet" href="/tasks.css?v=2">
+  <script src="/tasks.js?v=2" defer></script>
 </head>
 <body>
   <header class="finance-header">
@@ -25,7 +25,13 @@
       <h1>Tareas</h1>
       <button type="button" id="newTask" class="task-button task-primary" disabled>+ Nueva tarea</button>
     </div>
-    <label class="task-search">Buscar tareas <input type="search" id="taskSearch" placeholder="Título o responsable"></label>
+    <div class="task-toolbar">
+      <div class="task-views" id="taskViews" role="group" aria-label="Vista de tareas" hidden>
+        <button type="button" id="openTasks" class="task-button" aria-controls="taskBoard" aria-pressed="true">Por hacer <span id="openCount"></span></button>
+        <button type="button" id="doneTasks" class="task-button" aria-controls="taskHistory" aria-pressed="false">Realizadas <span id="doneCount"></span></button>
+      </div>
+      <label class="task-search">Buscar tareas <input type="search" id="taskSearch" placeholder="Título o responsable" disabled></label>
+    </div>
     <p id="boardStatus" class="task-status" role="status">Cargando tareas…</p>
     <div id="taskBoard" class="task-board" hidden>
       <section class="task-column" data-state="pending" aria-labelledby="pendingTitle">
@@ -36,11 +42,11 @@
         <div class="task-column-heading"><h2 id="progressTitle">En curso</h2><span data-count>0</span></div>
         <div class="task-list"></div>
       </section>
-      <section class="task-column" data-state="done" aria-labelledby="doneTitle">
-        <div class="task-column-heading"><h2 id="doneTitle">Hechas</h2><span data-count>0</span></div>
-        <div class="task-list"></div>
-      </section>
     </div>
+    <section id="taskHistory" class="task-column task-history" data-state="done" aria-labelledby="doneTitle" hidden>
+      <div class="task-column-heading"><h2 id="doneTitle">Historial de tareas realizadas</h2><span data-count>0</span></div>
+      <div class="task-list"></div>
+    </section>
   </main>
   <dialog class="task-dialog" id="taskDialog" aria-labelledby="taskDialogTitle">
     <div class="task-dialog-header">
@@ -56,7 +62,7 @@
         <label>Fecha límite <input name="due" type="date"></label>
         <label>Estado
           <select name="status">
-            <option value="pending">Pendiente</option><option value="in_progress">En curso</option><option value="done">Hecha</option>
+            <option value="pending">Pendiente</option><option value="in_progress">En curso</option><option value="done">Realizada</option>
           </select>
         </label>
         <label>Prioridad

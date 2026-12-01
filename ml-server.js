@@ -13,7 +13,6 @@ const { equal, serviceAuthorized } = require('./lib/access-credentials');
 const { getDevice, mountTeamRoutes } = require('./lib/team-access');
 const tasks = require('./lib/tasks');
 const { createFullStock } = require('./lib/full-stock');
-const { createFinanceOverview } = require('./lib/finance-overview');
 const legacyApp = require('./server');
 const app = express();
 app.set('trust proxy', 1);
@@ -66,15 +65,7 @@ app.use('/api/tasks', tasks.router());
 app.get(['/tareas', '/tareas.html'], accessScreen('tasks.html'));
 const fullStock = createFullStock(ml, () => process.env.ML_USER_ID);
 app.get('/api/full-stock', async (req, res) => res.json(await fullStock()));
-const financeOverview = createFinanceOverview(process.env);
-app.get('/api/finance-overview', async (req, res) => {
-  try {
-    res.json(await financeOverview(req.query));
-  } catch (error) {
-    console.warn('Finanzas:', error.message);
-    res.status(503).json({ error: 'El control financiero no está disponible en este momento. Reintentá en unos minutos.' });
-  }
-});
+app.get('/api/finance-overview', (req, res) => res.sendStatus(404));
 app.get('/api/access', (req,res) => res.json({
   can_edit_costs: authenticated(req), can_view_crm: authenticated(req), can_manage_team: req.teamDevice?.role === 'owner'
 }));
@@ -240,10 +231,10 @@ app.post('/api/meta-snapshot', (req,res) => {
 app.get('/mercadolibre', (req,res) => res.sendFile(path.join(__dirname, 'public/ml.html')));
 app.get(['/finanzas', '/finanzas.html'], (req, res) => {
   res.set('Content-Security-Policy', [
-    "default-src 'self'",
+    "default-src 'none'",
     "style-src 'self'",
     "img-src 'self'",
-    "frame-src 'none'",
+    'frame-src https://pur-control-production.up.railway.app',
     "frame-ancestors 'none'",
     "base-uri 'none'",
     "form-action 'none'"

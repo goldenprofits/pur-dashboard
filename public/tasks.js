@@ -5,13 +5,14 @@
   const form = el('taskForm');
   const noteForm = el('taskNoteForm');
   const keys = ['title', 'description', 'assignee', 'due', 'status', 'priority'];
-  const statuses = { pending: 'Pendiente', in_progress: 'En curso', done: 'Hecha' };
+  const statusEvents = { pending: 'Volvió a pendiente', in_progress: 'Tarea en curso', done: 'Tarea completada' };
   const priorities = { high: 0, normal: 1, low: 2 };
   const dateTime = new Intl.DateTimeFormat('es-AR', {
     dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Cordoba'
   });
   let tasks = [];
   let active, draftId, noteId, saving = false;
+  let showHistory = false;
 
   function textNode(tag, value, className) {
     const node = document.createElement(tag);
@@ -44,6 +45,12 @@
   const formatDay = iso => iso.split('-').reverse().join('/');
   const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
 
+  function timestamp(at, label) {
+    const time = textNode('time', `${label} ${dateTime.format(new Date(at))}`);
+    time.dateTime = at;
+    return time;
+  }
+
   function taskCard(task) {
     const card = document.createElement('button');
     card.type = 'button';
@@ -63,6 +70,10 @@
     if (task.priority === 'high') details.append(textNode('span', 'Prioridad alta', 'task-high'));
     if (task.notes.length) details.append(textNode('span', task.notes.length === 1 ? '1 nota' : `${task.notes.length} notas`));
     card.append(details);
+    const dates = textNode('span', '', 'task-meta task-dates');
+    dates.append(timestamp(task.created_at, 'Creada el'));
+    if (task.completed_at) dates.append(timestamp(task.completed_at, 'Completada el'));
+    card.append(dates);
     card.addEventListener('click', () => editTask(task));
     return card;
   }
@@ -70,15 +81,24 @@
   function renderBoard() {
     const query = normalize(el('taskSearch').value.trim());
     const matching = tasks.filter(task => normalize(`${task.title} ${task.assignee} ${task.description}`).includes(query));
+    const doneCount = tasks.filter(task => task.status === 'done').length;
+    el('openCount').textContent = tasks.length - doneCount;
+    el('doneCount').textContent = doneCount;
+    el('openTasks').setAttribute('aria-pressed', String(!showHistory));
+    el('doneTasks').setAttribute('aria-pressed', String(showHistory));
+    el('taskBoard').hidden = showHistory;
+    el('taskHistory').hidden = !showHistory;
     document.querySelectorAll('.task-column').forEach(column => {
-      const items = matching.filter(task => task.status === column.dataset.state).sort((a, b) =>
-        priorities[a.priority] - priorities[b.priority] ||
-        (a.due || '9999').localeCompare(b.due || '9999') ||
-        b.updated_at.localeCompare(a.updated_at));
+      const done = column.dataset.state === 'done';
+      const items = matching.filter(task => task.status === column.dataset.state);
+      if (done) items.sort((a, b) => b.completed_at.localeCompare(a.completed_at));
+      else items.sort((a, b) => priorities[a.priority] - priorities[b.priority] ||
+        (a.due || '9999').localeCompare(b.due || '9999') || b.updated_at.localeCompare(a.updated_at));
+      const empty = done ? 'Todavía no hay tareas realizadas.' : 'Sin tareas.';
       column.querySelector('[data-count]').textContent = items.length;
       column.querySelector('.task-list').replaceChildren(...(items.length
         ? items.map(taskCard)
-        : [textNode('p', query ? 'Sin resultados en este estado.' : 'Sin tareas.')]));
+        : [textNode('p', query ? 'Sin resultados en este estado.' : empty)]));
     });
   }
 
@@ -86,8 +106,9 @@
     try {
       ({ tasks } = await request());
       renderBoard();
-      el('taskBoard').hidden = false;
+      el('taskViews').hidden = false;
       el('newTask').disabled = false;
+      el('taskSearch').disabled = false;
       status('boardStatus', '');
     } catch (error) {
       status('boardStatus', error.message, true);
@@ -99,7 +120,7 @@
     if (!active) return;
     const events = [
       ...active.notes.map(note => ({ ...note, label: note.author })),
-      ...active.activity.map(change => ({ at: change.at, content: `Estado: ${statuses[change.status]}` })),
+      ...active.activity.map(change => ({ at: change.at, content: statusEvents[change.status] })),
       { at: active.created_at, content: 'Tarea creada' }
     ].reverse().sort((a, b) => b.at.localeCompare(a.at));
     el('taskTimeline').replaceChildren(...events.map(event => {
@@ -184,6 +205,8 @@
   el('newTask').addEventListener('click', () => editTask());
   el('closeTask').addEventListener('click', () => dialog.close());
   dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+  el('openTasks').addEventListener('click', () => { showHistory = false; renderBoard(); });
+  el('doneTasks').addEventListener('click', () => { showHistory = true; renderBoard(); });
   el('taskSearch').addEventListener('input', renderBoard);
   window.addEventListener('focus', () => { if (!dialog.open) loadBoard(); });
   loadBoard();
