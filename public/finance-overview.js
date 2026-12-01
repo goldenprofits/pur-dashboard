@@ -6,15 +6,19 @@
   const views = [...document.querySelectorAll('[data-view]')];
   const panels = [...document.querySelectorAll('[data-panel]')];
   const periods = [...document.querySelectorAll('[data-period]')];
-  const captions = { day: 'Hoy', week: 'Últimos 7 días', month: 'Este mes', quarter: 'Este trimestre', year: 'Este año', all: 'Todo el período' };
+  const captions = {
+    day: 'Hoy', week: 'Últimos 7 días', month: 'Este mes', quarter: 'Este trimestre',
+    year: 'Este año', 'previous-year': 'Año anterior', all: 'Todo el historial'
+  };
   const pesos = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
+  const exactPesos = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' });
   const dollars = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'USD', currencyDisplay: 'code' });
   const number = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
   const time = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Cordoba' });
   let period = 'all';
   let activeView = 'home';
   let selectedCycle = 'all';
-  let controller, loaded;
+  let controller, loaded, entries;
 
   function element(tag, text = '', className) {
     const node = document.createElement(tag);
@@ -71,6 +75,25 @@
   }
 
   const formatDate = date => date.split('-').reverse().join('/');
+  const typeLabel = type => type === 'income' ? 'Ingreso' : 'Gasto';
+  const formatRate = rate => rate == null ? '—' : number.format(rate) + '%';
+
+  function renderEntries() {
+    el('financeMovementDetail').hidden = !entries;
+    if (!entries) {
+      el('financeEntries').replaceChildren();
+      return;
+    }
+    const type = el('financeMovementType').value;
+    const search = el('financeMovementSearch').value.trim().toLocaleLowerCase('es-AR');
+    const rows = entries.filter(row => (!type || row.type === type) &&
+      (!search || (row.category + ' ' + row.note).toLocaleLowerCase('es-AR').includes(search)));
+    el('financeMovementCount').textContent = number.format(rows.length) + ' de ' + number.format(entries.length);
+    table(el('financeEntries'), [['Fecha'], ['Tipo'], ['Categoría'], ['ARS', true], ['USD', true], ['Nota']],
+      rows.map(row => [formatDate(row.date), typeLabel(row.type), row.category,
+        exactPesos.format(row.ars), dollars.format(row.usd), row.note]));
+  }
+
   function chart(rows) {
     const target = el('financeChart');
     if (!rows.length) {
@@ -102,8 +125,9 @@
     for (const button of views) button.setAttribute('aria-pressed', String(button.dataset.view === activeView));
     for (const panel of panels) panel.hidden = panel.dataset.panel !== activeView;
     const current = views.find(button => button.dataset.view === activeView);
-    el('financeHeading').textContent = activeView === 'home' ? 'Resumen financiero de Railway' : current.textContent;
+    el('financeHeading').textContent = activeView === 'home' ? 'Control financiero' : current.textContent;
     el('financeFilters').hidden = !loaded || ['investments', 'stock'].includes(activeView);
+    el('financeCoverage').hidden = el('financeFilters').hidden;
   }
 
   function render(data) {
@@ -112,6 +136,11 @@
     cycle.value = data.cycle || 'all';
     for (const button of periods) button.setAttribute('aria-pressed', String(button.dataset.period === data.period));
     el('financePeriodTitle').textContent = captions[data.period];
+    const { from, to } = data.coverage;
+    const dateRange = from === to ? formatDate(from || '') : formatDate(from) + ' al ' + formatDate(to);
+    el('financeCoverage').textContent = data.movements
+      ? number.format(data.movements) + ' movimientos · ' + dateRange
+      : 'Sin movimientos registrados en este período.';
     el('financeToday').replaceChildren(...flows(data.daily));
     el('financeSummary').replaceChildren(...flows(data), ...margin(data));
     el('financeMargin').replaceChildren(...margin(data));
@@ -119,12 +148,21 @@
       card('Capital invertido activo', pesos.format(data.investment), '', 'control-accent'),
       card('Inversiones activas', number.format(data.active_investments))
     );
+    el('financeInvestmentDetail').hidden = !data.investment_entries;
+    table(el('financeInvestmentEntries'),
+      [['Inversión'], ['Fecha de inicio'], ['Estado'], ['Capital ARS', true], ['Tasa mensual', true], ['Tasa anual', true]],
+      (data.investment_entries || []).map(row =>
+        [row.name, formatDate(row.date), row.active ? 'Activa' : 'Archivada', exactPesos.format(row.amount),
+          formatRate(row.monthly_rate), formatRate(row.annual_rate)]),
+      'Sin inversiones registradas.');
+    entries = data.entries;
+    renderEntries();
     const trend = [...data.trend].reverse();
     chart(trend);
     table(el('financeTrend'), [['Fecha'], ['Ingresos', true], ['Gastos', true]], trend.map(row =>
       [formatDate(row.date), pesos.format(row.income), pesos.format(row.expense)]));
     table(el('financeCategories'), [['Categoría'], ['Tipo'], ['Importe', true]], data.categories.map(row =>
-      [row.name, row.type === 'income' ? 'Ingreso' : 'Gasto', pesos.format(row.amount)]));
+      [row.name, typeLabel(row.type), pesos.format(row.amount)]));
     table(el('financeStock'), [['Producto'], ['Unidades', true]], (data.stock || []).map(row =>
       [[row.name, row.variant].filter(Boolean).join(' · '), number.format(row.units)]),
       data.stock ? 'Sin productos activos.' : 'Stock pendiente de actualización.');
@@ -146,8 +184,9 @@
     status.dataset.warning = 'false';
     status.textContent = 'Consultando PÜR Control…';
     el('financePanels').hidden = true;
+    el('financeCoverage').hidden = true;
     try {
-      const response = await fetch('/api/finance-overview?' + query, { signal: current.signal, credentials: 'omit' });
+      const response = await fetch('/api/finance-overview?' + query, { signal: current.signal });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
       if (controller === current) render(data);
@@ -169,6 +208,8 @@
     load();
   });
   cycle.addEventListener('change', () => { selectedCycle = cycle.value; load(); });
+  el('financeMovementSearch').addEventListener('input', renderEntries);
+  el('financeMovementType').addEventListener('change', renderEntries);
   refresh.addEventListener('click', load);
   load();
 })();

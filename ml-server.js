@@ -18,8 +18,6 @@ const legacyApp = require('./server');
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
-app.use(express.json({ limit: '32kb' }));
-app.use(express.urlencoded({ extended: false, limit: '2kb' }));
 const secret = process.env.SESSION_SECRET;
 if (!secret) throw new Error('Falta configurar SESSION_SECRET.');
 function sign(s) { return crypto.createHmac('sha256', secret).update(s).digest('hex'); }
@@ -37,6 +35,19 @@ app.use((req,res,next) => {
   next();
 });
 app.get('/api/health', (req,res) => res.json({ ok: true }));
+const financeOverview = createFinanceOverview(process.env);
+app.put('/api/internal/finance-history', (req, res, next) => {
+  if (!serviceAuthorized(req, secret, 'finance-history')) return res.sendStatus(403);
+  next();
+}, express.json({ limit: '512kb' }), async (req, res) => {
+  try {
+    res.json(await financeOverview.importHistory(req.body, req.query.dry_run === '1'));
+  } catch (error) {
+    res.status(422).json({ error: error.message });
+  }
+});
+app.use(express.json({ limit: '32kb' }));
+app.use(express.urlencoded({ extended: false, limit: '2kb' }));
 function accessScreen(file) {
   return (req, res) => {
     res.set('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");
@@ -66,10 +77,9 @@ app.use('/api/tasks', tasks.router());
 app.get(['/tareas', '/tareas.html'], accessScreen('tasks.html'));
 const fullStock = createFullStock(ml, () => process.env.ML_USER_ID);
 app.get('/api/full-stock', async (req, res) => res.json(await fullStock()));
-const financeOverview = createFinanceOverview(process.env);
 app.get('/api/finance-overview', async (req, res) => {
   try {
-    res.json(await financeOverview(req.query));
+    res.json(await financeOverview(req.query, req.canViewCustomerNames));
   } catch (error) {
     console.warn('Finanzas:', error.message);
     res.status(503).json({ error: 'No se pudo actualizar PÜR Control. Volvé a intentar.' });
@@ -239,10 +249,7 @@ app.post('/api/meta-snapshot', (req,res) => {
   } catch(e) { res.status(400).json({error:e.message}); }
 });
 app.get('/mercadolibre', (req,res) => res.sendFile(path.join(__dirname, 'public/ml.html')));
-app.get(['/finanzas', '/finanzas.html'], (req, res) => {
-  res.redirect(302, 'https://purmetrics.lovable.app/movimientos');
-});
-app.get('/finanzas-resumen', (req, res) => {
+app.get(['/finanzas', '/finanzas.html', '/finanzas-resumen'], (req, res) => {
   res.set('Content-Security-Policy', [
     "default-src 'none'",
     "script-src 'self'",

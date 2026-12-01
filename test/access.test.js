@@ -87,26 +87,36 @@ test('the dashboard backup requires a scoped service key and excludes provider c
   assert.deepEqual(data.data['tasks.json'], []);
 });
 
-test('the finance tab opens the original movements directly and keeps the Railway summary available', async () => {
+test('the finance tab opens the native panel and keeps financial imports restricted', async () => {
   const dashboard = await (await fetch(base + '/')).text();
   assert.match(dashboard, /href="\/finanzas"[^>]*>Control financiero<\/a>/);
   for (const route of ['/finanzas', '/finanzas.html']) {
     const finance = await fetch(base + route + '?next=https://other.example', { redirect: 'manual' });
-    assert.equal(finance.status, 302);
-    assert.equal(finance.headers.get('location'), 'https://purmetrics.lovable.app/movimientos');
+    assert.equal(finance.status, 200);
+    assert.equal(finance.headers.get('location'), null);
   }
   const summary = await fetch(base + '/finanzas-resumen', { redirect: 'manual' });
   assert.equal(summary.status, 200);
   assert.match(summary.headers.get('content-security-policy'), /frame-src 'none';/);
   const page = await summary.text();
-  assert.doesNotMatch(page, /<iframe|<form|type="password"/);
-  assert.match(page, /Resumen financiero de Railway/);
+  assert.doesNotMatch(page, /<iframe|<form|type="password"|lovable\.app/);
+  assert.match(page, /Control financiero/);
   assert.match(page, /data-period="all" aria-pressed="true"/);
   assert.match(page, /<a href="\/"[^>]*>Ventas<\/a>/);
   const report = await fetch(base + '/api/finance-overview', { redirect: 'manual' });
   assert.equal(report.status, 503);
   assert.equal(report.headers.get('location'), null);
   assert.equal((await fetch(base + '/api/finance-overview', { method: 'POST' })).status, 403);
+  const imported = base + '/api/internal/finance-history';
+  assert.equal((await fetch(imported, { method: 'PUT' })).status, 403);
+  const token = purpose => createHmac('sha256', process.env.SESSION_SECRET)
+    .update('pur-service-v1:' + purpose).digest('hex');
+  const request = purpose => fetch(imported + '?dry_run=1', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token(purpose) },
+    body: '{}'
+  });
+  assert.equal((await request('dashboard-backup')).status, 403);
+  assert.equal((await request('finance-history')).status, 422);
 });
 
 test('existing maintenance sessions still support authorized cost updates', async () => {

@@ -37,7 +37,7 @@
 .control-status[data-warning=true] { color: #ffbf8e; }
 .control-filters { margin-bottom: 20px; }
 .control-filters label { display: flex; gap: 7px; align-items: center; color: var(--control-muted); font-size: 12px; }
-.control-filters select {
+.control-filters select, .control-filters input {
   color-scheme: dark;
   max-width: min(190px, 63vw);
   background: var(--control-card);
@@ -46,6 +46,10 @@
   color: var(--control-text);
   padding: 6px 9px;
 }
+.control-detail-filters { justify-content: flex-start; margin-bottom: 8px; }
+.control-detail-filters input { width: min(190px, 55vw); }
+#financeMovementDetail { margin-bottom: 12px; }
+#financeMovementCount { margin-bottom: 5px; }
 .control-periods { display: flex; flex-wrap: wrap; border-radius: 9px; padding: 3px; gap: 2px; background: #1c1c1c; }
 .control-periods button { padding: 4px 7px; white-space: nowrap; font-size: 12px; }
 .control-periods button[aria-pressed=true] { color: var(--control-text); background: #303030; }

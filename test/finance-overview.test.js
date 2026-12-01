@@ -7,6 +7,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pur-finance-'));
 process.env.DATA_DIR = dir;
 const store = require('../lib/store');
 const { createFinanceOverview, rollup } = require('../lib/finance-overview');
+const { HISTORY_FILE, reconcileHistory, validateHistory } = require('../lib/finance-history');
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test('finance totals respect month and cycle and keep active capital separate', () => {
@@ -61,7 +62,7 @@ test('finance reuses its server session, rotates once, and sends selected read-o
       { product_id: 'item-id', quantity: 5, lot: 'private-lot' },
       { product_id: 'item-id', quantity: 4 }
     ]);
-    assert.doesNotMatch(searchParams.get('select'), /\*|note|user_id/);
+    assert.doesNotMatch(searchParams.get('select'), /\*|user_id/);
     return Response.json([]);
   });
   const [month, quarter] = await Promise.all([overview(), overview({ period: 'quarter' })]);
@@ -71,4 +72,51 @@ test('finance reuses its server session, rotates once, and sends selected read-o
   assert.equal(quarter.period, 'quarter');
   assert.deepEqual(month.stock, [{ name: 'Pasta', variant: '', units: 9 }]);
   assert.doesNotMatch(JSON.stringify(month), /test-access|next-refresh|private-lot|item-id/);
+});
+
+test('finance reconciles historical entries by multiplicity, preserves later rows and protects details', () => {
+  const original = {
+    date: '2025-11-21', type: 'expense', category: 'Envíos', amount_ars: 150.25, amount_usd: 1.25, note: 'Nota privada'
+  };
+  const investment = { name: 'Capital A', date: '2025-10-01', amount: 1000, monthly_rate: null, annual_rate: 23, active: false };
+  const history = validateHistory({
+    transactions: [original, original], investments: [investment],
+    cycles: [{ name: 'Ciclo anterior', date: '2025-10-01' }]
+  }, '2026-12-01');
+  const originalRow = history.transactions[0];
+  const live = {
+    transactions: [{ ...originalRow, id: 'existing-one' }, { ...originalRow, id: 'later', date: '2026-11-03' }],
+    investments: [{ ...history.investments[0], id: 'investment-one', activa: true }],
+    cycles: []
+  };
+  const { data, audit, snapshot } = reconcileHistory(live, history);
+  assert.deepEqual(audit.movements, {
+    original: 2, matched: 1, original_only: 1, current_only_through_cutoff: 0, current_only_after_cutoff: 1
+  });
+  assert.equal(rollup(data, 'all', null, '2026-12-01').movements, 3);
+  const publicReport = rollup(data, 'previous-year', null, '2026-12-01');
+  assert.deepEqual(publicReport.coverage, { from: original.date, to: original.date });
+  assert.equal(publicReport.expense.ars, 300.5);
+  assert.equal(publicReport.active_investments, 0);
+  assert.doesNotMatch(JSON.stringify(publicReport), /Nota privada|investment-one|existing-one|Capital A/);
+  const ownerReport = rollup(data, 'previous-year', null, '2026-12-01', true);
+  assert.equal(ownerReport.entries.length, 2);
+  assert.equal(ownerReport.entries[0].note, 'Nota privada');
+  assert.equal(ownerReport.investment_entries[0].active, false);
+
+  live.transactions[0].amount_ars = 200;
+  const refreshed = reconcileHistory(live, snapshot).data;
+  assert.equal(rollup(refreshed, 'previous-year', null, '2026-12-01').expense.ars, 350.25);
+});
+
+test('finance reads its saved history when the live provider is unavailable', async () => {
+  const history = validateHistory({
+    transactions: [{ date: '2025-02-10', type: 'income', amount_ars: 100, amount_usd: 1, category: '', note: '' }],
+    investments: [], cycles: []
+  }, '2026-12-01');
+  store.write(HISTORY_FILE, { ...history, saved_at: '2026-12-01T12:00:00.000Z' });
+  const overview = createFinanceOverview({}, async () => { throw new Error('Unexpected request'); });
+  const report = await overview({ period: 'all', cycle: 'all' });
+  assert.equal(report.movements, 1);
+  assert.equal(report.stale, true);
 });
