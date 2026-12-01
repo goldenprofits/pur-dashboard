@@ -86,7 +86,7 @@ test('finance reconciles historical entries by multiplicity, preserves later row
   const originalRow = history.transactions[0];
   const live = {
     transactions: [{ ...originalRow, id: 'existing-one' }, { ...originalRow, id: 'later', date: '2026-11-03' }],
-    investments: [{ ...history.investments[0], id: 'investment-one', activa: true }],
+    investments: [{ ...history.investments[0], id: 'investment-one', monto_invertido: 1200, activa: true }],
     cycles: []
   };
   const { data, audit, snapshot } = reconcileHistory(live, history);
@@ -102,6 +102,8 @@ test('finance reconciles historical entries by multiplicity, preserves later row
   const ownerReport = rollup(data, 'previous-year', null, '2026-12-01', true);
   assert.equal(ownerReport.entries.length, 2);
   assert.equal(ownerReport.entries[0].note, 'Nota privada');
+  assert.equal(ownerReport.investment_entries.length, 1);
+  assert.equal(ownerReport.investment_entries[0].amount, 1000);
   assert.equal(ownerReport.investment_entries[0].active, false);
 
   live.transactions[0].amount_ars = 200;
