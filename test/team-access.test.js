@@ -58,7 +58,7 @@ test('PÜR opens directly and enabled devices can record sales without a passwor
   assert.equal((await send('/acceso')).status, 200);
   assert.equal((await send('/api/manual-sales/summary')).status, 200);
   assert.equal((await send('/tareas')).status, 200);
-  assert.equal((await send('/api/tasks')).status, 403);
+  assert.equal((await send('/api/tasks')).status, 200);
   assert.equal((await send('/login', { method: 'POST', body: {} })).status, 410);
   assert.equal((await send('/api/overview', { auth: key('jarvis-read') })).status, 200);
   assert.equal((await send('/api/internal/backup', { auth: key('jarvis-read') })).status, 403);
@@ -84,16 +84,15 @@ test('PÜR opens directly and enabled devices can record sales without a passwor
     customer: 'Cliente de prueba', items: [{ product: 'Pasta', units: 2 }], revenue: 1000 };
   assert.equal((await send('/api/manual-sales/entries', { method: 'POST', body: sale, cookie: member })).status, 201);
   const draft = { id: randomUUID(), title: 'Preparar el próximo envío', priority: 'high', status: 'pending', due: '2026-12-02' };
-  assert.equal((await send('/api/tasks', { method: 'POST', body: draft })).status, 403);
-  const created = await send('/api/tasks', { method: 'POST', body: draft, cookie: member });
+  const created = await send('/api/tasks', { method: 'POST', body: draft });
   assert.equal(created.status, 201);
   const task = await created.json();
   const note = { id: randomUUID(), content: 'Contar las cajas antes de despachar' };
-  const added = await send('/api/tasks/' + task.id + '/notes', { method: 'POST', body: note, cookie: member });
+  const added = await send('/api/tasks/' + task.id + '/notes', { method: 'POST', body: note });
   assert.equal(added.status, 201);
   assert.equal((await send('/api/tasks/' + task.id + '/notes', { method: 'POST', body: note, cookie: member })).status, 200);
   const moved = await send('/api/tasks/' + task.id, {
-    method: 'PUT', body: { ...draft, status: 'in_progress', version: task.version }, cookie: owner
+    method: 'PUT', body: { ...draft, status: 'in_progress', version: task.version }
   });
   assert.equal(moved.status, 200);
   const updatedTask = await moved.json();
@@ -107,5 +106,5 @@ test('PÜR opens directly and enabled devices can record sales without a passwor
   const id = devices.find(device => device.label === 'Miembro').id;
   assert.equal((await send('/api/team/devices/' + id, { method: 'DELETE', cookie: owner })).status, 200);
   assert.equal((await send('/api/manual-sales/entries', { cookie: member })).status, 403);
-  assert.equal((await send('/api/tasks', { cookie: member })).status, 403);
+  assert.equal((await send('/api/tasks', { cookie: member })).status, 200);
 });

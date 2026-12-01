@@ -3,12 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
   <title>Control financiero · PÜR</title>
   <link rel="icon" href="/favicon.ico?v=pur1" sizes="any">
   <link rel="icon" href="/pur-isotipo.png?v=pur1" type="image/png" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="/styles.css?v=20261130-finanzas">
+  <link rel="stylesheet" href="/finance-overview.css?v=1">
+  <script src="/finance-overview.js?v=1" defer></script>
 </head>
-<body class="finance-shell">
+<body>
   <header class="finance-header">
     <a href="/" class="logo"><img class="brand-logo" src="/pur-logo.png" alt="PÜR" width="112" height="34"></a>
     <nav class="finance-nav" aria-label="Secciones de PÜR">
@@ -16,15 +19,40 @@
       <a href="/finanzas" class="section-tab" aria-current="page">Control financiero</a>
       <a href="/tareas" class="section-tab">Tareas</a>
     </nav>
-    <a class="finance-external" href="https://pur-control-production.up.railway.app/" target="_blank" rel="noopener noreferrer">Abrir aparte ↗</a>
   </header>
-  <main class="finance-content" aria-label="Control financiero">
-    <iframe
-      title="PÜR Control"
-      src="https://pur-control-production.up.railway.app/"
-      sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals"
-      referrerpolicy="no-referrer"
-    ></iframe>
+  <main class="finance-report">
+    <div class="finance-report-header">
+      <h1>Control financiero</h1>
+      <div class="finance-filters">
+        <label>Período
+          <select id="financePeriod">
+            <option value="day">Hoy</option>
+            <option value="month" selected>Este mes</option>
+            <option value="year">Este año</option>
+            <option value="all">Histórico</option>
+          </select>
+        </label>
+        <label>Ciclo <select id="financeCycle"><option value="">Todos</option></select></label>
+        <button class="section-tab" id="financeRefresh" type="button">Actualizar</button>
+      </div>
+    </div>
+    <p id="financeStatus" class="profit-subtitle" role="status">Consultando datos de PÜR Control…</p>
+    <div class="finance-kpis" id="financeKpis" hidden>
+      <article class="profit-card"><p class="profit-label">Ingresos</p><p class="profit-value" id="financeIncome"></p><p class="profit-note" id="financeIncomeUsd"></p></article>
+      <article class="profit-card"><p class="profit-label">Gastos</p><p class="profit-value" id="financeExpense"></p><p class="profit-note" id="financeExpenseUsd"></p></article>
+      <article class="profit-card"><p class="profit-label">Resultado</p><p class="profit-value" id="financeResult"></p><p class="profit-note" id="financeMargin"></p></article>
+      <article class="profit-card"><p class="profit-label">Capital invertido activo</p><p class="profit-value" id="financeInvestment"></p><p class="profit-note" id="financeInvestmentCount"></p></article>
+    </div>
+    <div class="finance-details" id="financeDetails" hidden>
+      <section class="profit-section finance-breakdown">
+        <h2 class="profit-title">Ingresos y gastos por fecha</h2>
+        <div class="finance-scroll" id="financeTrend"></div>
+      </section>
+      <section class="profit-section finance-breakdown">
+        <h2 class="profit-title">Por categoría</h2>
+        <div class="finance-scroll" id="financeCategories"></div>
+      </section>
+    </div>
   </main>
 </body>
 </html>

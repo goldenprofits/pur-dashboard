@@ -87,14 +87,15 @@ test('the dashboard backup requires a scoped service key and excludes provider c
   assert.deepEqual(data.data['tasks.json'], []);
 });
 
-test('the finance tab embeds the live application without bypassing its login', async () => {
+test('the finance tab opens directly and uses the local finance report', async () => {
   const dashboard = await (await fetch(base + '/')).text();
   assert.match(dashboard, /href="\/finanzas"[^>]*>Control financiero<\/a>/);
   const finance = await fetch(base + '/finanzas', { redirect: 'manual' });
   assert.equal(finance.status, 200);
-  assert.match(finance.headers.get('content-security-policy'), /frame-src https:\/\/pur-control-production\.up\.railway\.app;/);
+  assert.match(finance.headers.get('content-security-policy'), /frame-src 'none';/);
   const page = await finance.text();
-  assert.match(page, /<iframe\s+title="PÜR Control"\s+src="https:\/\/pur-control-production\.up\.railway\.app\/"/);
+  assert.match(page, /finance-overview\.js/);
+  assert.doesNotMatch(page, /<iframe|type="password"/);
   assert.match(page, /<a href="\/"[^>]*>Ventas<\/a>/);
 });
 
