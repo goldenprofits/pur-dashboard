@@ -6,9 +6,9 @@
   <meta name="robots" content="noindex">
   <title>Mundo PÜR</title>
   <link rel="icon" href="/favicon.ico?v=pur1">
-  <link rel="stylesheet" href="/world.css?v=1">
-  <script src="/world-map.js?v=1" defer></script>
-  <script src="/world.js?v=1" defer></script>
+  <link rel="stylesheet" href="/world.css?v=2">
+  <script src="/world-map.js?v=2" defer></script>
+  <script src="/world.js?v=2" defer></script>
 </head>
 <body>
   <header class="world-header">
@@ -37,12 +37,14 @@
           <time id="worldDate"></time>
         </div>
         <div class="world-scene">
-          <canvas id="worldCanvas" class="world-scene-art" width="880" height="536" tabindex="0" aria-label="Mapa de la empresa. Caminá con las flechas o tocá el mapa. Usá los botones para abrir cada área."></canvas>
+          <canvas id="worldCanvas" class="world-scene-art" width="880" height="608" tabindex="0" aria-label="Mapa de la fábrica. Caminá con las flechas o tocá el mapa. Usá los botones para abrir cada área."></canvas>
           <button class="world-pin" type="button" data-open="adri" aria-controls="worldPanel" aria-pressed="false"><span>Adri</span></button>
           <button class="world-pin" type="button" data-open="matias" aria-controls="worldPanel" aria-pressed="false"><span>Matías</span></button>
           <button class="world-pin" type="button" data-open="giuliano" aria-controls="worldPanel" aria-pressed="false"><span>Giuliano</span></button>
           <button class="world-pin" type="button" data-open="deposito" aria-controls="worldPanel" aria-pressed="false"><span>Depósito</span></button>
+          <button class="world-pin" type="button" data-open="fabrica" aria-controls="worldPanel" aria-pressed="false"><span>Fábrica</span></button>
           <button class="world-pin" type="button" data-open="tiendas" aria-controls="worldPanel" aria-pressed="false"><span>Tiendas</span></button>
+          <button class="world-pin" type="button" data-open="marketing" aria-controls="worldPanel" aria-pressed="false"><span>Marketing</span></button>
           <button class="world-pin" type="button" data-open="caja" aria-controls="worldPanel" aria-pressed="false"><span>Caja</span></button>
         </div>
         <div class="world-map-bar world-map-footer">
@@ -60,9 +62,24 @@
           </div>
         </div>
         <div class="world-panel-body" id="panelBody" aria-live="polite"><p>Cargando tareas…</p></div>
+        <p class="world-feedback" id="worldFeedback" role="status" hidden></p>
         <div class="world-panel-footer" id="panelFooter"><a href="/tareas">Abrir Tareas <span aria-hidden="true">↗</span></a></div>
       </section>
     </div>
   </main>
+  <dialog class="world-dialog" id="worldEditor" aria-labelledby="worldEditorTitle">
+    <div class="world-dialog-heading">
+      <h2 id="worldEditorTitle"></h2>
+      <button class="world-action" type="button" data-close="worldEditor">Cerrar</button>
+    </div>
+    <form id="worldEditorForm"></form>
+  </dialog>
+  <dialog class="world-dialog" id="worldClient" aria-labelledby="worldClientTitle">
+    <div class="world-dialog-heading">
+      <h2 id="worldClientTitle"></h2>
+      <button class="world-action" type="button" data-close="worldClient">Cerrar</button>
+    </div>
+    <div id="worldClientBody"></div>
+  </dialog>
 </body>
 </html>

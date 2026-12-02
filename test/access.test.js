@@ -309,6 +309,23 @@ test('future receipts stay out of actual income until received and only post onc
   assert.equal(final.movements, after.movements);
 });
 
+test('Marketing goals survive edits from existing task clients', async () => {
+  const task = { id: randomUUID(), title: 'Producir anuncios', assignee: 'Adri', status: 'in_progress',
+    priority: 'normal', area: 'marketing', ads_target: 8, ads_done: 3 };
+  const send = (path, method, body) => fetch(base + '/api/tasks' + path, {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  assert.equal((await send('', 'POST', { ...task, ads_done: 9 })).status, 400);
+  const created = await send('', 'POST', task);
+  assert.equal(created.status, 201);
+  assert.equal((await created.json()).ads_done, 3);
+  const update = await send('/' + task.id, 'PUT', { title: task.title, status: 'done', priority: 'normal', version: 1 });
+  assert.equal(update.status, 200);
+  const done = await update.json();
+  assert.equal(done.area, 'marketing');
+  assert.equal(done.ads_done, 8);
+});
+
 test('stock transfers, sales and collections keep inventory and financial movements consistent', async () => {
   const store = require('../lib/store');
   const { HISTORY_FILE, validateHistory } = require('../lib/finance-history');
@@ -358,6 +375,26 @@ test('stock transfers, sales and collections keep inventory and financial moveme
   assert.equal(report.permissions.receipt_files, false);
   assert.equal(report.logistics.sales[0].pending, 170);
   assert.equal(report.logistics.balances.find(row => row.location === location).units, 3);
+  const count = { kind: 'count', product, location: 'origen', expected: 6, units: 15, lot: 'L01' };
+  assert.equal((await send({ ...count, expected: 5 })).status, 409);
+  await save(count);
+  await save({ kind: 'full-count', units: 32, version: 0 });
+  assert.equal((await send({ kind: 'full-count', units: 100, version: 0 })).status, 409);
+  const counted = (await (await fetch(path)).json()).logistics;
+  assert.equal(counted.balances.find(row => row.location === 'origen' && row.lot === 'L01').units, 15);
+  assert.equal(counted.balances.find(row => row.location === location).units, 3);
+  assert.equal(counted.full_tally.units, 32);
+  await save({ kind: 'full-count', units: null, version: 1 });
+  const manualSale = { id: randomUUID(), channel: 'wholesale', date: today, customer: 'Cliente prueba',
+    items: [{ product: 'Pasta prueba', units: 3 }], revenue: 290 };
+  const manual = await fetch(base + '/api/manual-sales/entries', { method:'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(manualSale) });
+  assert.equal(manual.status, 201);
+  const clients = (await (await fetch(base + '/api/manual-sales/wholesale-clients')).json()).clients;
+  const client = clients.find(row => row.name === 'Cliente prueba');
+  assert.equal(client.orders.length, 1);
+  assert.equal(client.units, 3);
+  assert.equal(client.revenue_cents, 29000);
   assert.equal(report.logistics.receipts[0].parent, sale);
   assert.equal(report.entries.find(row => row.id === 'local:' + collection).editable, false);
   assert.equal(report.product_sales.find(row => row.channel === 'stock').items[0].cost, 95);

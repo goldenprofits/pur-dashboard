@@ -3,21 +3,24 @@
   const canvas = document.getElementById('worldCanvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
+  const width = canvas.width / 2, height = canvas.height / 2, corridor = 154;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const rooms = [
     { id: 'oficina', x: 12, y: 15, w: 254, h: 106, door: 140, wall: '#477065', floor: '#d9caab', tile: '#cabe9f', name: 'OFICINA' },
     { id: 'deposito', x: 280, y: 15, w: 148, h: 106, door: 350, wall: '#426b67', floor: '#b7ccba', tile: '#a6c0ab', name: 'DEPÓSITO' },
-    { id: 'tiendas', x: 12, y: 149, w: 197, h: 103, door: 107, wall: '#a55f4b', floor: '#e3b495', tile: '#d5a788', name: 'TIENDAS' },
-    { id: 'caja', x: 224, y: 149, w: 204, h: 103, door: 315, wall: '#5d725a', floor: '#d5d8a5', tile: '#c6c992', name: 'CAJA' }
+    { id: 'fabrica', x: 12, y: 171, w: 102, h: 116, door: 64, wall: '#4c6c5c', floor: '#bbccae', tile: '#a6b998', name: 'FÁBRICA' },
+    { id: 'tiendas', x: 124, y: 171, w: 92, h: 116, door: 168, wall: '#a55f4b', floor: '#e3b495', tile: '#d5a788', name: 'TIENDAS' },
+    { id: 'marketing', x: 226, y: 171, w: 102, h: 116, door: 276, wall: '#766086', floor: '#d0bdd7', tile: '#bfafc6', name: 'MARKETING' },
+    { id: 'caja', x: 338, y: 171, w: 90, h: 116, door: 382, wall: '#5d725a', floor: '#d5d8a5', tile: '#c6c992', name: 'CAJA' }
   ];
   const staff = [
-    { id: 'adri', x: 66, y: 99, hair: '#583b38', skin: '#f0be94', shirt: '#ce6b8a', style: 'bun' },
+    { id: 'adri', x: 66, y: 99, hair: '#e1e4dc', skin: '#f0be94', shirt: '#52936b', style: 'bun' },
     { id: 'matias', x: 141, y: 99, hair: '#46382e', skin: '#da9e75', shirt: '#538ec7', style: 'beard' },
     { id: 'giuliano', x: 214, y: 99, hair: '#46302f', skin: '#eebe93', shirt: '#d9a448', style: 'fringe' }
   ];
-  const destinations = { oficina: [218, 134], adri: [66, 111], matias: [141, 111], giuliano: [214, 111],
-    deposito: [350, 109], tiendas: [107, 228], caja: [315, 228] };
-  const player = { x: 218, y: 134 };
+  const destinations = { oficina: [218, corridor], adri: [66, 111], matias: [141, 111], giuliano: [214, 111],
+    deposito: [350, 108], fabrica: [64, 247], tiendas: [168, 247], marketing: [276, 248], caja: [382, 248] };
+  const player = { x: 218, y: corridor };
   let selected = 'oficina';
   let path = [];
   let started = 0;
@@ -34,7 +37,7 @@
   };
   const inside = (x, y, r) => x > r.x + 6 && x < r.x + r.w - 6 && y > r.y + 9 && y < r.y + r.h - 6;
   const roomAt = (x, y) => rooms.find(r => inside(x, y, r));
-  const walkwayAt = (x, y) => x > 18 && x < 421 && y >= 115 && y <= 154;
+  const walkwayAt = (x, y) => x > 18 && x < 421 && y >= 115 && y <= 179;
 
   function box(x, y, w = 15, h = 12) {
     rect(x, y + h - 1, w + 2, 3, '#2f3b3266');
@@ -109,6 +112,54 @@
     rect(x + 1, y + 21, w - 2, 1, '#d8ac7d');
   }
 
+  function rack(x, y, w, product) {
+    shelf(x, y, w, product);
+    shelf(x, y + 22, w, product);
+    rect(x - 2, y - 2, 3, 50, '#334f48');
+    rect(x + w - 1, y - 2, 3, 50, '#334f48');
+    rect(x - 2, y - 2, w + 4, 3, '#577367');
+  }
+
+  function tube(x, y) {
+    rect(x, y, 12, 5, '#769282');
+    rect(x + 1, y + 1, 9, 3, '#f3f4e0');
+    rect(x + 4, y + 1, 3, 3, '#78b9a6');
+    rect(x + 10, y + 1, 3, 3, '#d7e6c5');
+  }
+
+  function truck(x, y, angle, color) {
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    const westbound = angle === Math.PI;
+    if (westbound) ctx.scale(-1, 1);
+    else ctx.rotate(angle);
+    rect(-23, -6, 47, 16, '#34423d66');
+    rect(-22, -11, 30, 17, '#203f3d');
+    rect(-21, -10, 28, 14, '#e6ead8');
+    rect(-21, -10, 28, 4, '#fbf4dc');
+    rect(-20, 0, 27, 3, '#6ba289');
+    rect(7, -6, 14, 12, '#233d39');
+    rect(8, -5, 12, 9, color);
+    rect(13, -4, 4, 7, '#a6d1ce');
+    rect(19, -2, 2, 3, '#eee4a6');
+    rect(-17, 5, 6, 3, '#29413a');
+    rect(12, 5, 6, 3, '#29413a');
+    if (westbound) ctx.scale(-1, 1);
+    label('PÜR', westbound ? 1 : -16, -7, '#315d4f', 7);
+    ctx.restore();
+  }
+
+  function deliveries(time) {
+    const phase = motion.matches ? .60 : (time % 17600) / 17600;
+    if (phase < .47) truck(-26 + 376 * phase / .47, 138, 0, '#74a88c');
+    else if (phase < .57) truck(350, 138 - 19 * (phase - .47) / .10, -Math.PI / 2, '#74a88c');
+    else if (phase < .67) truck(350, 118, -Math.PI / 2, '#74a88c');
+    else if (phase < .76) truck(350, 118 + 20 * (phase - .67) / .09, -Math.PI / 2, '#74a88c');
+    else truck(350 + 116 * (phase - .76) / .24, 138, 0, '#74a88c');
+    const dispatch = motion.matches ? .53 : ((time + 6400) % 20400) / 20400;
+    truck(460 - 487 * dispatch, 162, Math.PI, '#cc9e57');
+  }
+
   function actor({ x, y, hair, skin, shirt, style }, frame, mascot = false) {
     const bob = frame ? 1 : 0;
     x = Math.round(x);
@@ -127,6 +178,7 @@
     if (style === 'bun') {
       rect(x - 1, y - 25 + bob, 5, 3, hair);
       rect(x + 4, y - 18 + bob, 2, 6, hair);
+      rect(x - 5, y - 21 + bob, 8, 1, '#a4ada7');
     } else if (style === 'beard') {
       rect(x - 4, y - 12 + bob, 8, 2, hair);
     } else if (style === 'fringe') {
@@ -140,18 +192,22 @@
   }
 
   function decorate() {
-    rect(0, 0, 440, 268, '#abc79a');
-    for (let y = 3; y < 268; y += 7) {
-      for (let x = y % 4; x < 440; x += 9) {
+    rect(0, 0, width, height, '#abc79a');
+    for (let y = 3; y < height; y += 7) {
+      for (let x = y % 4; x < width; x += 9) {
         const pattern = (x * 17 + y * 21) % 13;
         if (pattern < 5) rect(x, y, pattern % 2 + 1, 2, pattern < 2 ? '#91b184' : '#bfd3a7');
       }
     }
-    rect(16, 123, 408, 23, '#94a68a');
-    rect(16, 125, 408, 19, '#ded6b4');
-    for (let x = 19; x < 424; x += 10) {
-      rect(x, 125 + x % 3, 1, 8, '#c5bda0');
-      rect(x + 5, 135, 1, 9, '#c5bda0');
+    rect(0, 122, width, 51, '#4b5f58');
+    rect(0, 124, width, 2, '#d1cba4');
+    rect(0, 168, width, 3, '#c6caa5');
+    for (let x = 4; x < width; x += 18) {
+      rect(x, 151, 10, 2, '#bfc6a7');
+    }
+    for (const x of [64, 168, 276, 382]) {
+      rect(x - 10, 163, 20, 8, '#c5c4a5');
+      for (let p = x - 9; p < x + 10; p += 4) rect(p, 164, 2, 4, '#e8e1bd');
     }
     for (const room of rooms) building(room);
 
@@ -161,49 +217,61 @@
     for (const x of [32, 103, 178, 249]) plant(x, 107);
     for (const x of [37, 98, 168, 235]) rect(x, 34, 13, 5, '#e2e8cb');
 
-    shelf(296, 48, 52, false);
-    shelf(363, 48, 51, true);
-    box(296, 89, 20, 16);
-    box(309, 82, 15, 12);
-    box(390, 92, 19, 13);
-    rect(337, 86, 29, 17, '#857650');
-    rect(339, 88, 25, 12, '#d2b67e');
-    box(343, 82, 10, 11);
-    box(355, 83, 8, 10);
+    rack(292, 44, 45, false);
+    rack(369, 44, 47, true);
+    box(295, 94, 16, 11);
+    box(401, 93, 14, 11);
+    rect(340, 88, 23, 30, '#c9be95');
+    rect(340, 89, 2, 28, '#e4d283');
+    rect(361, 89, 2, 28, '#e4d283');
+    box(344, 92, 13, 10);
 
-    rect(22, 175, 175, 8, '#955540');
-    for (let x = 23; x < 194; x += 12) rect(x, 174, 6, 6, '#f2c89a');
-    shelf(27, 197, 70, true);
-    shelf(120, 197, 72, true);
-    plant(26, 235);
-    plant(192, 235);
+    rect(22, 206, 80, 17, '#405953');
+    rect(23, 210, 78, 9, '#739483');
+    for (let x = 24; x < 99; x += 6) rect(x, 210, 1, 9, '#557469');
+    rect(42, 195, 23, 15, '#3e6c60');
+    rect(45, 197, 17, 7, '#a9d3ae');
+    rect(49, 205, 8, 6, '#e0d6ac');
+    box(86, 231, 16, 14);
+    plant(26, 250);
 
-    desk(285, 193, '#93b689');
-    plant(243, 226);
-    plant(411, 226);
-    rect(358, 171, 34, 35, '#455f55');
-    rect(360, 173, 29, 30, '#829a86');
-    rect(363, 175, 23, 26, '#aec3a7');
-    rect(366, 180, 16, 16, '#5d7f72');
-    rect(369, 183, 10, 10, '#a8b399');
-    rect(373, 181, 2, 14, '#ead6a1');
-    rect(367, 187, 14, 2, '#ead6a1');
-    rect(242, 164, 21, 9, '#a8b58d');
-    rect(275, 164, 11, 9, '#a8b58d');
+    rect(134, 200, 72, 8, '#955540');
+    for (let x = 134; x < 204; x += 10) rect(x, 200, 5, 6, '#f2c89a');
+    shelf(137, 217, 65, true);
+    plant(197, 250);
+
+    desk(241, 214, '#b798c4');
+    rect(295, 205, 20, 19, '#745c86');
+    rect(297, 207, 16, 12, '#e9d4eb');
+    rect(298, 212, 14, 4, '#bb90c7');
+    rect(303, 223, 3, 9, '#65566f');
+    plant(313, 245);
+
+    desk(348, 227, '#93b689');
+    rect(390, 194, 26, 28, '#455f55');
+    rect(392, 196, 22, 24, '#829a86');
+    rect(395, 199, 16, 18, '#aec3a7');
+    rect(397, 202, 12, 12, '#5d7f72');
+    rect(402, 201, 2, 14, '#ead6a1');
+    rect(397, 207, 12, 2, '#ead6a1');
+    plant(409, 250);
   }
 
   const scenery = document.createElement('canvas');
-  scenery.width = 440;
-  scenery.height = 268;
+  scenery.width = width;
+  scenery.height = height;
   const background = scenery.getContext('2d');
   ctx.scale(2, 2);
   decorate();
-  background.drawImage(canvas, 0, 0, 440, 268);
+  background.drawImage(canvas, 0, 0, width, height);
 
-  function draw(now = 0) {
+  function draw(now = performance.now()) {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(scenery, 0, 0);
-    const time = now - started;
+    const time = Math.max(0, now - (started || now));
+    const conveyor = motion.matches ? 5 : Math.floor(time / 118) % 18;
+    for (let x = 24 + conveyor; x < 88; x += 18) tube(x, 212);
+    deliveries(time);
     for (const [i, member] of staff.entries()) {
       const working = !motion.matches && Math.floor(time / 540 + i) % 4 === 0;
       if (selected === member.id) {
@@ -244,7 +312,7 @@
         player.y += dy * stride / distance;
       }
     }
-    if (moving || now - drawnAt >= 140) {
+    if (moving || now - drawnAt >= 40) {
       draw(now);
       drawnAt = now;
     }
@@ -261,7 +329,6 @@
     }
     const start = roomAt(player.x, player.y);
     const end = roomAt(x, y);
-    const corridor = 134;
     path = start === end ? [[x, y]] : [
       ...(start ? [[start.door, player.y], [start.door, corridor]] : [[player.x, corridor]]),
       ...(end ? [[end.door, corridor], [end.door, y]] : []),
@@ -277,8 +344,8 @@
 
   canvas.addEventListener('pointerup', event => {
     const bounds = canvas.getBoundingClientRect();
-    const x = Math.round((event.clientX - bounds.left) * 440 / bounds.width);
-    const y = Math.round((event.clientY - bounds.top) * 268 / bounds.height);
+    const x = Math.round((event.clientX - bounds.left) * width / bounds.width);
+    const y = Math.round((event.clientY - bounds.top) * height / bounds.height);
     const person = staff.find(row => Math.abs(row.x - x) < 14 && y >= row.y - 24 && y <= row.y + 3);
     const room = roomAt(x, y);
     if (person || (room && room.id !== 'oficina')) {

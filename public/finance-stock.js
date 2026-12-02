@@ -1,5 +1,5 @@
 (() => {
-  const titles = { in:'Ingresar stock', out:'Registrar salida', transfer:'Transferir', sale:'Registrar venta',
+  const titles = { in:'Ingresar stock', out:'Registrar salida', transfer:'Transferir', sale:'Registrar venta', count:'Conteo de inventario',
     collection:'Registrar cobranza', receipt:'Remito interno', product:'Nuevo producto', location:'Nueva ubicación', contact:'Nuevo contacto' };
   const reasons = { in:['Stock inicial','Compra','Recepción','Ajuste positivo','Devolución recibida'],
     out:['Entrega a vendedor','Consignación','Reserva','En tránsito','Muestra comercial','Devolución a proveedor','Merma / pérdida','Ajuste negativo'],

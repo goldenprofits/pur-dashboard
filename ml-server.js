@@ -8,14 +8,15 @@ const { ledger, arDate } = require('./lib/ledger');
 const { performance } = require('./lib/performance');
 const { validateReview } = require('./lib/annual-review');
 const { validateSnapshot } = require('./lib/meta-recovery');
-const { SALES_FILE, isSaleId, validDate, validateSale, summarizeSales } = require('./lib/manual-sales');
+const { SALES_FILE, isSaleId, validDate, validateSale, summarizeSales, wholesaleClients } = require('./lib/manual-sales');
 const { equal, serviceAuthorized } = require('./lib/access-credentials');
 const { getDevice, invite, mountTeamRoutes } = require('./lib/team-access');
 const tasks = require('./lib/tasks');
 const { createFullStock } = require('./lib/full-stock');
 const { createFinanceOverview } = require('./lib/finance-overview');
 const { HISTORY_FILE } = require('./lib/finance-history');
-const { REGISTER_FILE } = require('./lib/finance-register');
+const { REGISTER_FILE, readRegister } = require('./lib/finance-register');
+const { stockReport } = require('./lib/finance-stock');
 const { TYPES: RECEIPT_TYPES, saveReceiptFile, readReceiptFile, listReceiptFiles } = require('./lib/finance-receipts');
 const legacyApp = require('./server');
 const app = express();
@@ -112,7 +113,7 @@ app.post('/api/finance/stock', async (req, res) => {
   try {
     res.status(201).json(await financeOverview.writeStock(req.body));
   } catch (error) {
-    res.status(422).json({ error: error.message });
+    res.status(error.status || 422).json({ error: error.message });
   }
 });
 const receiptFileRoute = '/api/finance/stock/receipts/:id/:slot';
@@ -200,6 +201,10 @@ app.get('/api/manual-sales/summary', (req, res) => {
   catch (error) { return res.status(400).json({ error: error.message }); }
   const entries = store.read(SALES_FILE, []);
   res.json({ ...range, channels: summarizeSales(entries, range.from, range.to) });
+});
+
+app.get('/api/manual-sales/wholesale-clients', (req, res) => {
+  res.json({ clients: wholesaleClients(store.read(SALES_FILE, []), stockReport(undefined, readRegister().stock)) });
 });
 
 app.get('/api/manual-sales/entries', (req, res) => {
