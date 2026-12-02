@@ -330,7 +330,7 @@ test('manual cash accounts and the meeting agenda have independent versioned rec
   const root = base + '/api/finance/world';
   const account = { id: randomUUID(), name: 'Banco Francés', type: 'bank', currency: 'ARS', balance: 1234.56 };
   const meeting = { id: randomUUID(), title: 'Reunión de prueba', start_local: '2026-12-02T09:30', duration: 45,
-    drive: 'https://drive.google.com/drive/folders/test' };
+    meet: 'https://meet.google.com/abc-defg-hij' };
   const send = (suffix, method, body) => fetch(root + suffix, {
     method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
   });
@@ -339,12 +339,14 @@ test('manual cash accounts and the meeting agenda have independent versioned rec
   const path = '/accounts/' + account.id;
   assert.equal((await send(path, 'PUT', { ...account, version: 0 })).status, 409);
   assert.equal((await send(path, 'PUT', { ...account, balance: 1400, version: 1 })).status, 200);
-  assert.equal((await send('/meetings', 'POST', { ...meeting, drive: 'https://example.test/' })).status, 422);
+  assert.equal((await send('/meetings', 'POST', { ...meeting, meet: 'https://drive.google.com/drive/folders/test' })).status, 422);
+  assert.equal((await send('/meetings', 'POST', { ...meeting, meet: 'https://meet.google.com.example.test/abc-defg-hij' })).status, 422);
   assert.equal((await send('/meetings', 'POST', meeting)).status, 201);
   const world = await (await fetch(root)).json();
   assert.equal(world.accounts[0].balance_cents, 140000);
   assert.equal(world.meetings[0].start_at, '2026-12-02T12:30:00.000Z');
   assert.equal(world.meetings[0].end_at, '2026-12-02T13:15:00.000Z');
+  assert.equal(world.meetings[0].meet, meeting.meet);
 });
 
 test('stock transfers, sales and collections keep inventory and financial movements consistent', async () => {

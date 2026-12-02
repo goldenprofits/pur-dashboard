@@ -644,12 +644,12 @@
     const start = field('Fecha y hora (Argentina)', 'start_local', 'datetime-local', [], { required: true, value: meeting.start_local || '' });
     const duration = field('Duración (minutos)', 'duration', 'number', [],
       { required: true, value: meeting.duration || 45, min: 5, max: 720, step: 1 });
-    const driveLink = field('Enlace de Google Drive', 'drive', 'url', [], { maxLength: 1200, value: meeting.drive || '',
-      placeholder: 'https://drive.google.com/…' });
+    const meetLink = field('Enlace de Google Meet', 'meet', 'url', [], { maxLength: 1200, value: meeting.meet || '',
+      placeholder: 'https://meet.google.com/…' });
     const id = meeting.id || crypto.randomUUID();
-    editDialog(meeting.id ? 'Editar reunión' : 'Agendar reunión', [name.wrapper, start.wrapper, duration.wrapper, driveLink.wrapper], async () => {
+    editDialog(meeting.id ? 'Editar reunión' : 'Agendar reunión', [name.wrapper, start.wrapper, duration.wrapper, meetLink.wrapper], async () => {
       await saveWorkspace('meetings', meeting, {
-        title: name.control.value, start_local: start.control.value, duration: duration.control.valueAsNumber, drive: driveLink.control.value
+        title: name.control.value, start_local: start.control.value, duration: duration.control.valueAsNumber, meet: meetLink.control.value
       }, id);
       return 'Reunión agendada.';
     });
@@ -682,9 +682,9 @@
         element('p', (active ? 'En reunión · ' : '') + meetingDate.format(new Date(meeting.start_at)) +
           ' · ' + meeting.duration + ' min', 'world-dialog-note'));
       const buttons = element('div', '', 'world-panel-actions');
-      if (meeting.drive) {
-        const link = element('a', 'Abrir Drive de la reunión', 'world-action world-primary');
-        link.href = meeting.drive;
+      if (meeting.meet) {
+        const link = element('a', 'Entrar a Google Meet', 'world-action world-primary');
+        link.href = meeting.meet;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         buttons.append(link);
