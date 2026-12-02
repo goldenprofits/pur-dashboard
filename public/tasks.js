@@ -13,6 +13,7 @@
   let tasks = [];
   let active, draftId, noteId, saving = false;
   let showHistory = false;
+  const incoming = new URLSearchParams(location.search);
 
   function textNode(tag, value, className) {
     const node = document.createElement(tag);
@@ -110,6 +111,18 @@
       el('newTask').disabled = false;
       el('taskSearch').disabled = false;
       status('boardStatus', '');
+      const taskId = incoming.get('tarea');
+      const assignee = incoming.get('nueva');
+      if (taskId || assignee) {
+        incoming.delete('tarea');
+        incoming.delete('nueva');
+        const task = taskId && tasks.find(row => row.id === taskId);
+        if (task) editTask(task);
+        else if (assignee) {
+          editTask();
+          form.elements.assignee.value = assignee.slice(0, 80);
+        } else status('boardStatus', 'No encontramos esa tarea.', true);
+      }
     } catch (error) {
       status('boardStatus', error.message, true);
     }

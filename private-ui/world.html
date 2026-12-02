@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Mundo PÜR</title>
+  <link rel="icon" href="/favicon.ico?v=pur1">
+  <link rel="stylesheet" href="/world.css?v=1">
+  <script src="/world-map.js?v=1" defer></script>
+  <script src="/world.js?v=1" defer></script>
+</head>
+<body>
+  <header class="world-header">
+    <div class="world-shell world-header-row">
+      <a class="world-brand" href="/" aria-label="Dashboard PÜR"><img src="/pur-logo.png" alt="PÜR" width="112" height="34"></a>
+      <nav aria-label="Secciones de PÜR">
+        <a href="/">Ventas</a>
+        <a href="/tareas">Tareas</a>
+        <a href="/finanzas">Finanzas</a>
+        <a href="/mundo" aria-current="page">Mundo PÜR</a>
+      </nav>
+    </div>
+  </header>
+  <main class="world-shell world-main">
+    <div class="world-intro">
+      <div>
+        <h1>Mundo <span>PÜR</span></h1>
+        <p>Recorré la empresa y gestioná lo que pasa en cada área.</p>
+      </div>
+      <button class="world-refresh" id="worldRefresh" type="button" aria-label="Actualizar datos">↻ <span>Actualizar</span></button>
+    </div>
+    <div class="world-layout">
+      <section class="world-map" aria-labelledby="mapTitle">
+        <div class="world-map-bar">
+          <h2 id="mapTitle"><span aria-hidden="true">▦</span> Planta de operaciones</h2>
+          <time id="worldDate"></time>
+        </div>
+        <div class="world-scene">
+          <canvas id="worldCanvas" class="world-scene-art" width="880" height="536" tabindex="0" aria-label="Mapa de la empresa. Caminá con las flechas o tocá el mapa. Usá los botones para abrir cada área."></canvas>
+          <button class="world-pin" type="button" data-open="adri" aria-controls="worldPanel" aria-pressed="false"><span>Adri</span></button>
+          <button class="world-pin" type="button" data-open="matias" aria-controls="worldPanel" aria-pressed="false"><span>Matías</span></button>
+          <button class="world-pin" type="button" data-open="giuliano" aria-controls="worldPanel" aria-pressed="false"><span>Giuliano</span></button>
+          <button class="world-pin" type="button" data-open="deposito" aria-controls="worldPanel" aria-pressed="false"><span>Depósito</span></button>
+          <button class="world-pin" type="button" data-open="tiendas" aria-controls="worldPanel" aria-pressed="false"><span>Tiendas</span></button>
+          <button class="world-pin" type="button" data-open="caja" aria-controls="worldPanel" aria-pressed="false"><span>Caja</span></button>
+        </div>
+        <div class="world-map-bar world-map-footer">
+          <button class="world-return" type="button" data-open="oficina" aria-controls="worldPanel" aria-pressed="true">‹ Vista de la oficina</button>
+          <span id="mapSelection">Oficina</span>
+        </div>
+        <p class="world-controls"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> para caminar. Tocá a alguien o un área para abrirla.</p>
+      </section>
+      <section class="world-panel" id="worldPanel" aria-labelledby="panelTitle">
+        <div class="world-panel-heading">
+          <span class="world-panel-symbol" id="panelSymbol" aria-hidden="true">⌂</span>
+          <div>
+            <p id="panelCategory">Equipo PÜR</p>
+            <h2 id="panelTitle" tabindex="-1">La oficina</h2>
+          </div>
+        </div>
+        <div class="world-panel-body" id="panelBody" aria-live="polite"><p>Cargando tareas…</p></div>
+        <div class="world-panel-footer" id="panelFooter"><a href="/tareas">Abrir Tareas <span aria-hidden="true">↗</span></a></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -87,6 +87,7 @@ app.use((req,res,next) => {
 });
 app.use('/api/tasks', tasks.router());
 app.get(['/tareas', '/tareas.html'], accessScreen('tasks.html'));
+app.get('/mundo', accessScreen('world.html'));
 const fullStock = createFullStock(ml, () => process.env.ML_USER_ID);
 app.get('/api/full-stock', async (req, res) => res.json(await fullStock()));
 app.get('/api/finance-overview', async (req, res) => {
