@@ -91,7 +91,7 @@ app.use('/api/tasks', tasks.router());
 app.get(['/tareas', '/tareas.html'], accessScreen('tasks.html'));
 app.get('/mundo', accessScreen('world.html'));
 app.get('/api/finance/world', (req, res) => res.json(readOffice()));
-for (const kind of ['accounts', 'meetings']) {
+for (const kind of ['accounts', 'meetings', 'imports']) {
   const route = '/api/finance/world/' + kind;
   const save = (req, res) => {
     const editing = req.method === 'PUT';

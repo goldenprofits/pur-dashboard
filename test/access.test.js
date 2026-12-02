@@ -42,7 +42,7 @@ after(async () => {
 });
 
 test('anonymous visitors can open both dashboards and load metrics without login', async () => {
-  for (const route of ['/', '/mercadolibre', '/mundo', '/world-map.js', '/world.js', '/world.css', '/world-argentina.json',
+  for (const route of ['/', '/mercadolibre', '/mundo', '/world-map.js', '/world.js', '/world.css', '/world-argentina.json', '/world-maqueta.webp',
     '/app.js', '/ml.js', '/dashboard-layout-state.js', '/dashboard-layout.js', '/dashboard-layout.css',
     '/vendor/sortable.min.js', '/manual-sales.js', '/manual-sales.css']) {
     const response = await fetch(base + route, { redirect: 'manual' });
@@ -347,6 +347,27 @@ test('manual cash accounts and the meeting agenda have independent versioned rec
   assert.equal(world.meetings[0].start_at, '2026-12-02T12:30:00.000Z');
   assert.equal(world.meetings[0].end_at, '2026-12-02T13:15:00.000Z');
   assert.equal(world.meetings[0].meet, meeting.meet);
+});
+
+test('imports retain the history of logistics stages and reject stale edits', async () => {
+  const root = base + '/api/finance/world';
+  const entry = { id: randomUUID(), title: 'Pastas dentales', origin: 'China', destination: 'Argentina',
+    stage: 'manufacturing', quantity: 500, mode: 'sea', eta: '' };
+  const send = (suffix, method, body) => fetch(root + suffix, {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  assert.equal((await send('/imports', 'POST', { ...entry, stage: 'invented' })).status, 422);
+  assert.equal((await send('/imports', 'POST', entry)).status, 201);
+  const existing = (await (await send('/imports', 'POST', entry)).json());
+  assert.equal(existing.timeline.length, 1);
+  const path = '/imports/' + entry.id;
+  assert.equal((await send(path, 'PUT', { ...entry, stage: 'transit', version: 0 })).status, 409);
+  assert.equal((await send(path, 'PUT', { ...entry, eta: '2026-02-31', version: 1 })).status, 422);
+  assert.equal((await send(path, 'PUT', { ...entry, stage: 'transit', eta: '2027-01-12', version: 1 })).status, 200);
+  assert.equal((await send(path, 'PUT', { ...entry, stage: 'transit', eta: '2027-01-13', version: 2 })).status, 200);
+  const saved = (await (await fetch(root)).json()).imports[0];
+  assert.equal(saved.eta, '2027-01-13');
+  assert.deepEqual(saved.timeline.map(event => event.stage), ['manufacturing','transit']);
 });
 
 test('stock transfers, sales and collections keep inventory and financial movements consistent', async () => {

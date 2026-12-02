@@ -17,7 +17,7 @@
     giuliano: { name: 'Giuliano', symbol: 'G', aliases: ['giuliano', 'giuli', 'juliano'] }
   };
   const zones = {
-    oficina: { name: 'La oficina', category: 'Equipo PÜR', symbol: '⌂', links: [['Abrir Tareas', '/tareas']] },
+    oficina: { name: 'El turno de hoy', category: 'Equipo PÜR', symbol: '⌂', links: [['Abrir Tareas', '/tareas']] },
     ...Object.fromEntries(Object.entries(members).map(([key, person]) => [key, {
       ...person, category: 'Oficina', links: [['Abrir Tareas', '/tareas']]
     }])),
@@ -26,7 +26,8 @@
     tiendas: { name: 'Tiendas', category: 'Ventas', symbol: '▤', links: [['Ver ventas', '/'], ['Ver mayoristas', '/finanzas#mayorista']] },
     marketing: { name: 'Marketing', category: 'Producción de contenido', symbol: '▶', links: [['Biblioteca de PÜR en Drive', drive], ['Abrir Tareas', '/tareas']] },
     caja: { name: 'Caja', category: 'Finanzas', symbol: '$', links: [['Abrir Control financiero', '/finanzas#movimientos']] },
-    reuniones: { name: 'Sala de reuniones', category: 'Agenda del equipo', symbol: '◷', links: [] }
+    reuniones: { name: 'Sala de reuniones', category: 'Agenda del equipo', symbol: '◷', links: [] },
+    importaciones: { name: 'Importaciones', category: 'China → Argentina', symbol: '▥', links: [] }
   };
   const timeZone = 'America/Argentina/Cordoba';
   const dayLabel = new Intl.DateTimeFormat('es-AR', { weekday: 'short', day: 'numeric', month: 'short', timeZone });
@@ -40,7 +41,7 @@
   const sources = new Map();
   const priority = { high: 0, normal: 1, low: 2 };
   const meetingDate = new Intl.DateTimeFormat('es-AR', { dateStyle: 'medium', timeStyle: 'short', timeZone });
-  let current = '', selectedLocation = 'origen', meetingActive = '', lastOffice;
+  let current = '', selectedLocation = 'origen', meetingActive = '', lastOffice, importFilter = 'active';
 
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -268,6 +269,7 @@
     if (current === 'oficina') {
       metrics([['Tareas abiertas', number.format(tasks.length)],
         ['En curso', number.format(tasks.filter(task => task.status === 'in_progress').length)]]);
+      todayAlerts(tasks);
       subtitle('Equipo');
       const team = list();
       for (const [id, person] of people) {
@@ -575,8 +577,8 @@
         row(products, item.name, quantity(units), { note: 'Unidades en depósito', action: () => stockEditor(stock, local.value.today, item) });
       }
     } else paragraph('Cargá el inventario de pasta dental para ver stock en la fábrica.');
-    const button = actionButton('Ir al depósito', () => choose('deposito', true), true);
-    actions(button);
+    actions(actionButton('Ir al depósito', () => choose('deposito', true), true),
+      actionButton('Ver pedidos de China', () => choose('importaciones', true)));
   }
 
   const accountTypes = { cash: 'Efectivo', bank: 'Banco', wallet: 'Billetera virtual' };
@@ -584,6 +586,111 @@
     await write(officePath + '/' + section + (record.id ? '/' + encodeURIComponent(record.id) : ''),
       record.id ? 'PUT' : 'POST', { ...values, id, version: record.version });
     sources.delete(officePath);
+  }
+
+  const importStage = {
+    ordered: 'Pedido realizado', manufacturing: 'En fabricación', made: 'Fabricación terminada',
+    ready: 'Listo para embarcar', transit: 'En tránsito', customs: 'En aduana', received: 'Recibido'
+  };
+  const freightMode = { sea: 'Marítimo', air: 'Aéreo', courier: 'Courier', road: 'Terrestre' };
+  const etaLabel = date => date ? dateText(date) + '/' + date.slice(0, 4) : 'Sin fecha estimada';
+
+  function todayAlerts(tasks) {
+    const today = iso.format(new Date());
+    const overdue = tasks.filter(task => task.due && task.due < today).length;
+    const ads = tasks.filter(task => task.area === 'marketing')
+      .reduce((sum, task) => sum + (task.ads_target ?? 0) - (task.ads_done ?? 0), 0);
+    const orders = (lastOffice?.imports || []).filter(item => item.stage !== 'received');
+    const meeting = (lastOffice?.meetings || []).filter(item => Date.parse(item.end_at) > Date.now())
+      .sort((a, b) => a.start_at.localeCompare(b.start_at))[0];
+    subtitle('Por atender');
+    const alerts = list();
+    if (overdue) row(alerts, plural(overdue, 'tarea vencida', 'tareas vencidas'), 'Ver', { href: '/tareas' });
+    if (ads) row(alerts, plural(ads, 'anuncio por hacer', 'anuncios por hacer'), 'Ver', { open: 'marketing' });
+    if (orders.length) {
+      const delayed = orders.filter(item => item.eta && item.eta < today).length;
+      const transit = orders.filter(item => ['transit','customs'].includes(item.stage)).length;
+      row(alerts, plural(orders.length, 'importación abierta', 'importaciones abiertas'), 'Ver', {
+        open: 'importaciones', note: [transit ? transit + ' en viaje o aduana' : '',
+          delayed ? delayed + ' con fecha estimada vencida' : ''].filter(Boolean).join(' · ')
+      });
+    }
+    if (meeting) row(alerts, meeting.title, 'Ver', { open: 'reuniones', note:
+      meeting.id === meetingActive ? 'Reunión en curso' : meetingDate.format(new Date(meeting.start_at)) });
+    if (!alerts.children.length) {
+      alerts.remove();
+      paragraph('No hay vencimientos, importaciones abiertas ni reuniones próximas.');
+    }
+  }
+
+  function importEditor(order = {}) {
+    const titleField = field('Pedido o producto', 'title', 'text', [], { required: true, maxLength: 120, value: order.title || '' });
+    const origin = field('Origen', 'origin', 'text', [], { required: true, maxLength: 100, value: order.origin || 'China' });
+    const destination = field('Destino', 'destination', 'text', [], { required: true, maxLength: 100, value: order.destination || 'Argentina' });
+    const supplier = field('Proveedor', 'supplier', 'text', [], { maxLength: 120, value: order.supplier || '' });
+    const amount = field('Unidades', 'quantity', 'number', [], { min: 1, max: 100000000, step: 1, value: order.quantity ?? '' });
+    const stage = field('Estado', 'stage', 'select', Object.entries(importStage), { value: order.stage || 'ordered' });
+    const eta = field('Llegada estimada', 'eta', 'date', [], { value: order.eta || '' });
+    const mode = field('Medio de envío', 'mode', 'select', [['', 'Por definir'], ...Object.entries(freightMode)], { value: order.mode || '' });
+    const tracking = field('Referencia de envío', 'tracking', 'text', [], { maxLength: 140, value: order.tracking || '' });
+    const note = field('Próximo paso o nota', 'note', 'textarea', [], { rows: 3, maxLength: 600, value: order.note || '' });
+    const grid = element('div', '', 'world-dialog-fields');
+    grid.append(...[origin, destination, supplier, amount, stage, eta, mode, tracking].map(item => item.wrapper));
+    const id = order.id || crypto.randomUUID();
+    editDialog(order.id ? 'Actualizar pedido' : 'Registrar pedido', [titleField.wrapper, grid, note.wrapper], async () => {
+      const values = Object.fromEntries(new FormData(editorForm));
+      await saveWorkspace('imports', order, { ...values, quantity: amount.control.value === '' ? null : amount.control.valueAsNumber }, id);
+      return 'Seguimiento del pedido guardado.';
+    });
+  }
+
+  function importDetails(order) {
+    const dialog = byId('worldClient');
+    const body = byId('worldClientBody');
+    byId('worldClientTitle').textContent = order.title;
+    const route = element('div', '', 'world-route');
+    route.append(element('strong', order.origin), element('span', '→', 'world-route-arrow'), element('strong', order.destination));
+    body.replaceChildren(route);
+    metrics([['Estado', importStage[order.stage]], ['Llegada estimada', etaLabel(order.eta)],
+      ['Unidades', quantity(order.quantity)], ['Medio de envío', freightMode[order.mode] || 'Por definir']], body);
+    for (const [label, value] of [['Proveedor', order.supplier], ['Referencia de envío', order.tracking], ['Próximo paso', order.note]]) {
+      if (value) body.append(element('p', label + ' · ' + value, 'world-dialog-note world-import-note'));
+    }
+    if (order.timeline.length) {
+      body.append(element('h3', 'Historial de estados'));
+      const history = list(body);
+      for (const event of [...order.timeline].reverse()) row(history, importStage[event.stage], '', {
+        note: 'Registrado el ' + meetingDate.format(new Date(event.at))
+      });
+    }
+    body.append(actionButton('✎ Actualizar pedido', () => { dialog.close(); importEditor(order); }, true));
+    dialog.showModal();
+  }
+
+  function imports() {
+    const state = fetchData(officePath);
+    actions(actionButton('Registrar pedido', () => importEditor(), true));
+    const orders = (state.value || lastOffice)?.imports;
+    if (!orders) return paragraph(unavailable(state, 'pedidos de importación'));
+    const opened = orders.filter(item => item.stage !== 'received');
+    const today = iso.format(new Date());
+    metrics([['En fabricación', quantity(opened.filter(item => item.stage === 'manufacturing').length)],
+      ['En tránsito', quantity(opened.filter(item => item.stage === 'transit').length)]]);
+    const filter = field('Mostrar pedidos', 'imports_filter', 'select',
+      [['active', 'Abiertos'], ['received', 'Recibidos'], ['all', 'Todos']], { value: importFilter });
+    filter.wrapper.className = 'world-control-field';
+    filter.control.addEventListener('change', () => { importFilter = filter.control.value; render(); });
+    content.append(filter.wrapper);
+    const visible = (importFilter === 'active' ? opened : importFilter === 'received'
+      ? orders.filter(item => item.stage === 'received') : orders).sort((a,b) => (a.eta || '9999').localeCompare(b.eta || '9999') ||
+        b.updated_at.localeCompare(a.updated_at));
+    if (!visible.length) return paragraph('No hay pedidos en esta vista.');
+    const queue = list();
+    for (const order of visible) {
+      const delayed = order.stage !== 'received' && order.eta && order.eta < today;
+      row(queue, order.title, 'Ver', { note: [importStage[order.stage], order.eta ? (delayed ? 'Fecha vencida ' : 'Llegada estimada ') +
+        etaLabel(order.eta) : 'Sin fecha estimada'].join(' · '), action: () => importDetails(order) });
+    }
   }
 
   function accountEditor(account = {}) {
@@ -709,6 +816,7 @@
     else if (current === 'fabrica') factory();
     else if (current === 'caja') treasury();
     else if (current === 'reuniones') meetings();
+    else if (current === 'importaciones') imports();
     else office();
     if (focusHref || focusZone) {
       [...content.querySelectorAll('a, button')].find(node => focusHref
