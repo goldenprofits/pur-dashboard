@@ -465,6 +465,54 @@ test('orders keep exact payments, provider budgets, milestones and protected doc
   assert.equal((await fetch(url, { headers: { Cookie: cookie } })).status, 404);
 });
 
+test('orders, quotes, providers and payments can be removed and restored without losing links', async () => {
+  const root = base + '/api/finance/world';
+  const today = arDate(new Date().toISOString());
+  const send = (suffix, method, body) => fetch(root + suffix, {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  const order = { id: randomUUID(), title: 'Pedido editable de prueba', origin: 'China', destination: 'Argentina',
+    stage: 'ready', quantity: 5000 };
+  const path = '/imports/' + order.id;
+  const payment = { id: randomUUID(), concept: 'Anticipo editable', amount: '100', currency: 'USDT', date: today };
+  const quote = { id: randomUUID(), title: order.title, supplier: 'Proveedor editable', date: today,
+    currency: 'USD', category: 'factory', basis: 'unit', price: '1', quantity: order.quantity, order_id: order.id };
+  const suggested = { id: randomUUID(), name: quote.supplier, category: 'factory', remove_suggestion: true };
+  assert.equal((await send('/imports', 'POST', order)).status, 201);
+  assert.equal((await send(path + '/payments', 'POST', payment)).status, 201);
+  assert.equal((await send('/quotes', 'POST', quote)).status, 201);
+  assert.equal((await send('/providers', 'POST', suggested)).status, 201);
+  assert.equal((await send('/providers', 'POST', suggested)).status, 201);
+  assert.equal((await send(path, 'DELETE', { version: 0 })).status, 409);
+  assert.equal((await send(path + '/payments/' + payment.id, 'DELETE', { version: 1 })).status, 204);
+  assert.equal((await send(path, 'DELETE', { version: 1 })).status, 204);
+  assert.equal((await send(path, 'DELETE', { version: 1 })).status, 204);
+  assert.equal((await send(path, 'PUT', { ...order, quantity: 6000, version: 2 })).status, 409);
+
+  const state = async () => (await fetch(root)).json();
+  let world = await state();
+  assert.equal(world.imports.some(row => row.id === order.id), false);
+  const removed = world.removed.imports.find(row => row.id === order.id);
+  assert.ok(removed.removed_at);
+  assert.ok(removed.payments[0].removed_at);
+  assert.equal(removed.timeline.length, 1);
+  assert.equal(world.quotes.find(row => row.id === quote.id).order_id, order.id);
+  assert.equal(world.providers.some(row => row.id === suggested.id), false);
+  assert.equal(world.removed.providers.find(row => row.id === suggested.id).name, quote.supplier);
+
+  for (const [route, id, version] of [['imports', order.id, 2], ['providers', suggested.id, 1]]) {
+    assert.equal((await send('/' + route + '/' + id + '/restore', 'PUT', { version })).status, 204);
+  }
+  assert.equal((await send(path + '/payments/' + payment.id + '/restore','PUT', { version: 2 })).status, 204);
+  assert.equal((await send('/quotes/' + quote.id, 'DELETE', { version: 1 })).status, 204);
+  world = await state();
+  assert.equal(world.imports.find(row => row.id === order.id).payments[0].removed_at, '');
+  assert.equal(world.quotes.some(row => row.id === quote.id), false);
+  assert.equal(world.removed.quotes.find(row => row.id === quote.id).order_id, order.id);
+  assert.equal((await send('/quotes/' + quote.id + '/restore','PUT', { version: 2 })).status, 204);
+  assert.equal((await state()).quotes.find(row => row.id === quote.id).order_id, order.id);
+});
+
 test('stock transfers, sales and collections keep inventory and financial movements consistent', async () => {
   const store = require('../lib/store');
   const { HISTORY_FILE, validateHistory } = require('../lib/finance-history');

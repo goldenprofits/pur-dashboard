@@ -17,7 +17,7 @@ const { createFinanceOverview } = require('./lib/finance-overview');
 const { HISTORY_FILE } = require('./lib/finance-history');
 const { REGISTER_FILE, readRegister } = require('./lib/finance-register');
 const { stockReport } = require('./lib/finance-stock');
-const { readOffice, visibleOfficeRecord, saveOffice, savePayment } = require('./lib/world-office');
+const { readOffice, visibleOfficeRecord, saveOffice, savePayment, removeOfficeRecord, removePayment } = require('./lib/world-office');
 const { TYPES: DOCUMENT_TYPES, saveDocument, readDocument, removeDocument, listDocuments } = require('./lib/world-documents');
 const { TYPES: RECEIPT_TYPES, saveReceiptFile, readReceiptFile, listReceiptFiles } = require('./lib/finance-receipts');
 const legacyApp = require('./server');
@@ -107,6 +107,16 @@ for (const kind of ['accounts', 'meetings', 'imports', 'quotes', 'providers']) {
   });
   app.post(route, save);
   app.put(route + '/:id', save);
+  if (['imports', 'quotes', 'providers'].includes(kind)) {
+    app.delete(route + '/:id', worldHandler((req, res) => {
+      removeOfficeRecord(kind, req.params.id, req.body?.version, true);
+      res.sendStatus(204);
+    }));
+    app.put(route + '/:id/restore', worldHandler((req, res) => {
+      removeOfficeRecord(kind, req.params.id, req.body?.version, false);
+      res.sendStatus(204);
+    }));
+  }
 }
 const paymentRoute = worldRoute + '/imports/:order/payments';
 const paymentHandler = worldHandler((req, res) => {
@@ -115,6 +125,14 @@ const paymentHandler = worldHandler((req, res) => {
 });
 app.post(paymentRoute, paymentHandler);
 app.put(paymentRoute + '/:id', paymentHandler);
+app.delete(paymentRoute + '/:id', worldHandler((req, res) => {
+  removePayment(req.params.order, req.params.id, req.body?.version, true);
+  res.sendStatus(204);
+}));
+app.put(paymentRoute + '/:id/restore', worldHandler((req, res) => {
+  removePayment(req.params.order, req.params.id, req.body?.version, false);
+  res.sendStatus(204);
+}));
 
 const documentRoute = worldRoute + '/:kind(imports|quotes)/:record/documents/:id';
 const teamDocuments = (req, res, next) => {

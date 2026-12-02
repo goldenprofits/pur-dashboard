@@ -154,13 +154,13 @@
     return result;
   }
 
-  function editDialog(name, fields, save, { resetLabel, onSaved, saveLabel = 'Guardar' } = {}) {
+  function editDialog(name, fields, save, { resetLabel, onSaved, saveLabel = 'Guardar', destructive = false } = {}) {
     byId('worldEditorTitle').textContent = name;
     const error = element('p', null, 'world-dialog-error');
     error.setAttribute('role', 'alert');
     error.hidden = true;
     const bar = element('div', null, 'world-panel-actions');
-    const accept = element('button', saveLabel, 'world-action world-primary');
+    const accept = element('button', saveLabel, 'world-action ' + (destructive ? 'world-danger' : 'world-primary'));
     accept.type = 'submit';
     bar.append(accept);
     if (resetLabel) {
@@ -631,6 +631,7 @@
     stageGroups(orders, factoryStages, 'factory');
     quoteBoard(workspace, ['factory'], 'Productos cotizados');
     providerDirectory(workspace, ['factory'], 'Proveedores de fábrica');
+    removedWorkspace(workspace, 'factory');
   }
 
   const accountTypes = { cash: 'Efectivo', bank: 'Banco', wallet: 'Billetera virtual' };
@@ -638,6 +639,75 @@
     await write(officePath + '/' + section + (record.id ? '/' + encodeURIComponent(record.id) : ''),
       record.id ? 'PUT' : 'POST', { ...values, id, version: record.version });
     sources.delete(officePath);
+  }
+
+  const removalTypes = {
+    imports: { label: 'pedido', message: 'Va a salir de Fábrica y de Importaciones.' },
+    quotes: { label: 'presupuesto', message: 'Va a salir de las comparaciones y de la ficha del pedido.' },
+    providers: { label: 'proveedor', message: 'Va a salir del directorio. Los pedidos y presupuestos conservan el nombre que tenían.' },
+    payments: { label: 'pago', message: 'Su importe se quitará del total pagado.' }
+  };
+  const recordLabel = record => record.title || record.name || record.concept;
+
+  function removalControl(section, record, { restore = false, order, scope, compact = false } = {}) {
+    const { label, message } = removalTypes[section];
+    const verb = restore ? 'Restaurar' : 'Eliminar';
+    const button = actionButton(compact ? verb : verb + ' ' + label, () => {
+      const title = recordLabel(record);
+      const prompt = restore ? '«' + title + '» vuelve a estar activo.'
+        : '«' + title + '». ' + message + ' Podés restaurarlo desde Eliminados.';
+      const suggestionId = record.id || crypto.randomUUID();
+      editDialog(verb + ' ' + label, [element('p', prompt, 'world-dialog-note')], async () => {
+        if (!record.id && section === 'providers') {
+          await saveWorkspace('providers', {}, { ...record, remove_suggestion: true }, suggestionId);
+        } else {
+          const path = section === 'payments' ? 'imports/' + order.id + '/payments' : section;
+          await write(officePath + '/' + path + '/' + record.id + (restore ? '/restore' : ''),
+            restore ? 'PUT' : 'DELETE', { version: record.version });
+          sources.delete(officePath);
+        }
+        lastOffice = null;
+        const detail = byId('worldClient');
+        if (detail.open) detail.close();
+        return restore ? 'Registro restaurado.' : 'Registro eliminado. Lo podés restaurar desde Eliminados.';
+      }, { saveLabel: verb + ' ' + label, destructive: !restore,
+        onSaved: order ? () => reopenWorkspaceRecord('imports', order.id, scope) : undefined });
+    });
+    button.setAttribute('aria-label', verb + ' ' + label + ' ' + recordLabel(record));
+    if (!restore) button.classList.add('world-remove');
+    return button;
+  }
+
+  const removedPanelsOpen = new Set();
+  function removedWorkspace(workspace, scope) {
+    const removed = workspace.removed;
+    if (!removed) return;
+    const factoryView = scope === 'factory';
+    const groups = [
+      ['Pedidos', 'imports', removed.imports.filter(row => factoryView ? /\bchina\b/i.test(row.origin) : true)],
+      ['Presupuestos', 'quotes', removed.quotes.filter(row => (row.category === 'factory') === factoryView)],
+      ['Proveedores', 'providers', removed.providers.filter(row => (row.category === 'factory') === factoryView)]
+    ];
+    const total = groups.reduce((count, [, , rows]) => count + rows.length, 0);
+    if (!total) return;
+    const panel = element('details', '', 'world-completed world-removed');
+    panel.open = removedPanelsOpen.has(scope);
+    panel.addEventListener('toggle', () => {
+      if (panel.open) removedPanelsOpen.add(scope);
+      else removedPanelsOpen.delete(scope);
+    });
+    panel.append(element('summary', 'Eliminados (' + total + ')'));
+    for (const [title, section, rows] of groups) {
+      if (!rows.length) continue;
+      panel.append(element('h3', title));
+      const queue = list(panel);
+      for (const record of rows) {
+        const note = section === 'imports' ? [importStage[record.stage], record.quantity ? quantity(record.quantity) + ' u.' : '']
+          .filter(Boolean).join(' · ') : section === 'quotes' ? record.supplier : suppliers[record.category];
+        row(queue, recordLabel(record), '', { note, extra: removalControl(section, record, { restore: true, compact: true }) });
+      }
+    }
+    content.append(panel);
   }
 
   async function reopenWorkspaceRecord(section, id, scope) {
@@ -733,9 +803,11 @@
     const options = element('datalist');
     options.id = id;
     control.setAttribute('list', id);
+    const removed = new Set((lastOffice?.removed?.providers || []).filter(row => row.category === category).map(row => normalized(row.name)));
     const names = [...(lastOffice?.providers || []).filter(row => row.category === category).map(row => row.name),
       ...(lastOffice?.quotes || []).filter(row => row.category === category).map(row => row.supplier)];
-    options.append(...[...new Set(names)].sort((a,b) => a.localeCompare(b, 'es')).map(name => new Option(name)));
+    options.append(...[...new Set(names)].filter(name => !removed.has(normalized(name)))
+      .sort((a,b) => a.localeCompare(b, 'es')).map(name => new Option(name)));
     return options;
   }
 
@@ -813,6 +885,7 @@
 
   function quoteEditor(quote = {}, order = null, category = 'factory') {
     const knownOrders = lastOffice?.imports || [];
+    const formerOrder = lastOffice?.removed?.imports.find(row => row.id === quote.order_id);
     const product = field('Producto', 'title', 'text', [], { required: true, maxLength: 120, value: quote.title || order?.title || '',
       placeholder: 'Ej. Pastas dentales PÜR' });
     const products = element('datalist');
@@ -832,8 +905,9 @@
     const basis = field('Tipo de precio', 'basis', 'select', [['unit', 'Por unidad'], ['flat', 'Por el total']],
       { value: quote.basis || (category === 'factory' ? 'unit' : 'flat') });
     const price = field('Precio cotizado', 'price', 'number', [], { ...positiveNumber, value: editableCost(quote.price_micros) });
-    const linked = field('Pedido vinculado', 'order_id', 'select', [['', 'Sin vincular'], ...knownOrders.map(row => [row.id, row.title])],
-      { value: quote.order_id || order?.id || '' });
+    const orderOptions = [['', 'Sin vincular'], ...knownOrders.map(row => [row.id, row.title])];
+    if (formerOrder) orderOptions.push([formerOrder.id, formerOrder.title + ' · eliminado']);
+    const linked = field('Pedido vinculado', 'order_id', 'select', orderOptions, { value: quote.order_id || order?.id || '' });
     const note = field('Condiciones o detalles', 'note', 'textarea', [], { rows: 3, maxLength: 600, value: quote.note || '',
       placeholder: 'Ej. Plazo, flete incluido, impuestos o vigencia' });
     const start = field('', 'start_eta', 'date', [], { value: quote.start_eta || '' });
@@ -909,11 +983,15 @@
     for (const provider of workspace.providers || []) {
       if (categories.includes(provider.category)) byName.set(provider.category + ':' + normalized(provider.name), provider);
     }
+    for (const provider of workspace.removed?.providers || []) {
+      byName.delete(provider.category + ':' + normalized(provider.name));
+    }
     if (!byName.size) return;
     const directory = list();
     for (const provider of [...byName.values()].sort((a,b) => a.name.localeCompare(b.name, 'es'))) {
       row(directory, provider.name, provider.id ? 'Editar' : 'Completar ficha', {
-        note: suppliers[provider.category], action: () => providerEditor(categories, provider)
+        note: suppliers[provider.category], action: () => providerEditor(categories, provider),
+        extra: removalControl('providers', provider, { compact: true })
       });
     }
   }
@@ -924,7 +1002,7 @@
     row(queue, showProduct ? quote.title + ' · ' + quote.supplier : quote.supplier, cost(quoteTotal(quote), quote.currency), {
       note: [suppliers[quote.category], quote.quantity ? quantity(quote.quantity) + ' u.' : '',
         perUnit === null ? '' : cost(perUnit, quote.currency) + '/u.', schedule || calendarLabel(quote.date)].filter(Boolean).join(' · '),
-      action: () => quoteDetails(quote)
+      action: () => quoteDetails(quote), extra: removalControl('quotes', quote, { compact: true })
     });
   }
 
@@ -977,7 +1055,7 @@
     const categories = section === 'imports' ? importDocuments : ['quote', 'photo', 'other'];
     const category = field('Tipo de archivo', 'category', 'select', categories.map(key => [key, documentLabels[key]]),
       { value: initial || categories[0] });
-    const payments = record.payments || [];
+    const payments = (record.payments || []).filter(row => !row.removed_at);
     const payment = field('Pago asociado', 'payment', 'select', [['', 'Sin asociar'], ...payments
       .map(row => [row.id, row.concept + ' · ' + calendarLabel(row.date) + ' · ' + cost(row.amount_micros, row.currency)])]);
     const updatePayment = () => { payment.wrapper.hidden = category.control.value !== 'payment' || !payments.length; };
@@ -1028,7 +1106,8 @@
           return 'Archivo quitado.';
         }, { saveLabel: 'Quitar archivo', onSaved: () => reopenWorkspaceRecord(section, record.id, 'logistics') });
       });
-      row(files, file.name, 'Descargar', { href, note: [documentLabels[file.category], linked?.concept].filter(Boolean).join(' · '), extra: remove });
+      row(files, file.name, 'Descargar', { href, note: [documentLabels[file.category], linked?.concept,
+        linked?.removed_at ? 'Pago eliminado' : ''].filter(Boolean).join(' · '), extra: remove });
       const anchor = files.lastElementChild.querySelector('a');
       anchor.download = file.name;
       if (['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
@@ -1053,10 +1132,11 @@
       ...(quote.start_eta || quote.end_eta ? [[start, calendarLabel(quote.start_eta)], [end, calendarLabel(quote.end_eta)]] : [])], body);
     if (quote.note) body.append(element('p', quote.note, 'world-dialog-note world-import-note'));
     const bar = element('div', '', 'world-panel-actions');
-    bar.append(actionButton('✎ Editar presupuesto', () => { dialog.close(); quoteEditor(quote); }, true));
+    bar.append(actionButton('✎ Editar presupuesto', () => { dialog.close(); quoteEditor(quote); }, true),
+      removalControl('quotes', quote));
     const order = lastOffice?.imports.find(row => row.id === quote.order_id);
     if (order) bar.append(actionButton('Ver pedido vinculado', () => { dialog.close(); importDetails(order); }));
-    else if (quote.category === 'factory') {
+    else if (quote.category === 'factory' && !quote.order_id) {
       bar.append(actionButton('Crear pedido con esta cotización', () => {
         dialog.close();
         importEditor({ title: quote.title, supplier: quote.supplier, quantity: quote.quantity }, 'factory');
@@ -1071,7 +1151,8 @@
     const heading = element('h3', 'Pagos realizados');
     heading.id = 'worldOrderPayments';
     body.append(heading);
-    const payments = order.payments || [];
+    const payments = (order.payments || []).filter(row => !row.removed_at);
+    const removed = (order.payments || []).filter(row => row.removed_at);
     if (payments.length) {
       const totals = new Map();
       for (const payment of payments) totals.set(payment.currency, (totals.get(payment.currency) || 0) + payment.amount_micros);
@@ -1079,12 +1160,21 @@
       const queue = list(body);
       for (const payment of [...payments].sort((a,b) => b.date.localeCompare(a.date))) {
         row(queue, payment.concept, cost(payment.amount_micros, payment.currency), { note: calendarLabel(payment.date) + ' · Editar',
-          action: () => { dialog.close(); paymentEditor(order, payment, scope); } });
+          action: () => { dialog.close(); paymentEditor(order, payment, scope); },
+          extra: removalControl('payments', payment, { order, scope, compact: true }) });
       }
     } else body.append(element('p', 'Todavía no hay pagos registrados.', 'world-dialog-note'));
     const bar = element('div', '', 'world-panel-actions');
     bar.append(actionButton('Registrar pago', () => { dialog.close(); paymentEditor(order, {}, scope); }));
     body.append(bar);
+    if (removed.length) {
+      const panel = element('details', '', 'world-completed world-removed');
+      panel.append(element('summary', 'Eliminados (' + removed.length + ')'));
+      const queue = list(panel);
+      for (const payment of removed) row(queue, payment.concept, '', { note: cost(payment.amount_micros, payment.currency),
+        extra: removalControl('payments', payment, { order, scope, restore: true, compact: true }) });
+      body.append(panel);
+    }
   }
 
   function importDetails(order, scope = workspaceScope()) {
@@ -1102,7 +1192,7 @@
     bar.append(actionButton(factoryOrder ? '✎ Editar pedido' : '✎ Editar logística', () => {
       dialog.close();
       importEditor(order, scope);
-    }, true));
+    }, true), removalControl('imports', order));
     if (factoryOrder) {
       bar.append(actionButton('Abrir logística del pedido', () => {
         dialog.close();
@@ -1162,8 +1252,12 @@
       : order.arrived_on ? 'Llegó ' + calendarLabel(order.arrived_on)
       : order.eta ? (delayed ? 'Llegada estimada vencida ' : 'Llegada estimada ') + etaLabel(order.eta)
       : order.departure_eta ? 'Salida estimada ' + calendarLabel(order.departure_eta) : '';
-    row(queue, order.title, 'Ver', { note: [importStage[order.stage], nextDate].filter(Boolean).join(' · '),
-      action: () => importDetails(order, scope) });
+    const buttons = element('div', '', 'world-inline-actions');
+    const edit = actionButton('Editar', () => importEditor(order, scope));
+    edit.setAttribute('aria-label', 'Editar pedido ' + order.title);
+    buttons.append(edit, removalControl('imports', order, { compact: true }));
+    row(queue, order.title, 'Ver', { note: [importStage[order.stage], order.quantity ? quantity(order.quantity) + ' u.' : '', nextDate]
+      .filter(Boolean).join(' · '), action: () => importDetails(order, scope), extra: buttons });
   }
 
   function stageGroups(orders, groups, scope) {
@@ -1213,6 +1307,7 @@
     stageGroups(workspace.imports, groups, 'logistics');
     providerDirectory(workspace, ['broker', 'forwarder'], 'Despachantes y forwarders');
     quoteBoard(workspace, ['broker', 'forwarder'], 'Presupuestos de despachantes y forwarders');
+    removedWorkspace(workspace, 'logistics');
   }
 
   function accountEditor(account = {}) {

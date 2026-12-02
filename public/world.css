@@ -236,6 +236,12 @@ button:focus-visible, a:focus-visible, h2:focus-visible, canvas:focus-visible { 
   font: 700 .85rem/1.25 system-ui, sans-serif;
 }
 .world-action:hover { background: #dcead2; }
+.world-inline-actions { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: 4px; }
+.world-list .world-row-with-action .world-remove, .world-remove { color: #873b33; border-color: #d2a39b; background: #f9eae1; }
+.world-list .world-row-with-action .world-remove:hover, .world-remove:hover { background: #f4dbce; }
+.world-danger { color: #fff8ee; border-color: #85392e; background: #85392e; }
+.world-danger:hover { background: #682a21; }
+.world-removed { padding: 10px; border: 1px solid var(--stroke); border-radius: 8px; }
 .world-primary { color: #fff8e9; background: #275c46; border-color: #275c46; }
 .world-primary:hover { background: #1d4636; }
 .world-feedback { margin: 0; padding: 0 18px 12px; color: var(--mint); font-size: .86rem; }
