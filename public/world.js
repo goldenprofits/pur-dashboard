@@ -59,7 +59,7 @@
         return response.json();
       }).then(value => {
         state.value = value;
-        if (path === officePath) lastOffice = value;
+        if (path === officePath && sources.get(path) === state) lastOffice = value;
       }).catch(() => {}).finally(() => {
         state.pending = false;
         if (sources.get(path) === state) render();
@@ -154,13 +154,13 @@
     return result;
   }
 
-  function editDialog(name, fields, save, { resetLabel } = {}) {
+  function editDialog(name, fields, save, { resetLabel, onSaved, saveLabel = 'Guardar' } = {}) {
     byId('worldEditorTitle').textContent = name;
     const error = element('p', null, 'world-dialog-error');
     error.setAttribute('role', 'alert');
     error.hidden = true;
     const bar = element('div', null, 'world-panel-actions');
-    const accept = element('button', 'Guardar', 'world-action world-primary');
+    const accept = element('button', saveLabel, 'world-action world-primary');
     accept.type = 'submit';
     bar.append(accept);
     if (resetLabel) {
@@ -183,6 +183,7 @@
         editor.close();
         showFeedback(message);
         render();
+        onSaved?.();
       } catch (failure) {
         error.textContent = failure.message;
         error.hidden = false;
@@ -347,7 +348,8 @@
     const product = field('Producto', 'product', 'select', [...stock.products.map(row => [row.id, row.name]), ['', 'Nuevo producto']],
       { value: selected?.id || stock.products.find(row => /pasta|pür nano/i.test(row.name))?.id || stock.products[0]?.id || '' });
     const name = field('Nombre del producto', 'name', 'text', [], { maxLength: 120, value: !stock.products.length ? 'Pasta dental PÜR' : '' });
-    const location = field('Ubicación', 'location', 'select', stock.locations.map(row => [row.id, row.name]), { value: site });
+    const location = field('Ubicación', 'location', 'select',
+      stock.locations.filter(row => !row.archived_at).map(row => [row.id, row.name]), { value: site });
     const lot = field('Lote', 'lot', 'select');
     const units = field('Unidades contadas', 'units', 'number', [], { min: 0, max: 10000000, step: 1, required: true });
     const group = element('div', null, 'world-dialog-fields');
@@ -394,11 +396,25 @@
     }, { resetLabel: manual ? 'Usar dato automático' : '' });
   }
 
+  function archiveDepot(site, archive) {
+    const note = element('p', archive
+      ? 'El depósito sale de las ubicaciones activas. Su historial se conserva y podés reactivarlo desde acá.'
+      : 'El depósito vuelve a estar disponible para conteos y movimientos.', 'world-dialog-note');
+    const id = crypto.randomUUID();
+    editDialog((archive ? 'Retirar ' : 'Reactivar ') + site.name, [note], async () => {
+      await write('/api/finance/stock', 'POST',
+        { id, kind: 'location-archive', locationId: site.id, version: site.version ?? 0, archive });
+      if (!archive) selectedLocation = site.id;
+      sources.delete(stockPath);
+      return archive ? 'Depósito retirado.' : 'Depósito reactivado.';
+    }, { saveLabel: archive ? 'Retirar depósito' : 'Reactivar depósito' });
+  }
+
   function depot() {
     const local = fetchData(stockPath);
     const full = fetchData('/api/full-stock');
     const stock = local.value?.logistics;
-    const sites = stock?.locations || [];
+    const sites = (stock?.locations || []).filter(row => !row.archived_at);
     const site = sites.find(row => row.id === selectedLocation) || sites[0];
     if (site) selectedLocation = site.id;
     const products = new Map();
@@ -424,6 +440,11 @@
         actionButton('✎ Editar ubicación', () => locationEditor(site.type || 'depot', site,
           fetchData(clientsPath).value?.clients || [])),
         actionButton('Editar conteo Full', () => fullEditor(tally, official)));
+      if (site.id !== 'origen' && site.type !== 'store') {
+        if (stock.balances.some(row => row.location === site.id)) {
+          paragraph('Para retirar este depósito, primero trasladá o corregí sus existencias en Stock y Logística.');
+        } else actions(actionButton('Retirar depósito', () => archiveDepot(site, true)));
+      }
     }
     metrics([['Pastas en esta ubicación', quantity(pasta)], ['Pastas en Full' + (manual ? ' · manual' : ''),
       quantity(manual ? tally.units : official)], ['Unidades en esta ubicación', quantity(total)],
@@ -432,7 +453,7 @@
     else {
       if (local.value.stale) paragraph('Stock según el último registro disponible.');
       const available = [...stock.products].sort((a, b) => (products.get(b.id) ?? 0) - (products.get(a.id) ?? 0));
-      if (available.length) {
+      if (site && available.length) {
         subtitle('Productos en esta ubicación');
         const productList = list();
         for (const product of available) row(productList, product.name, quantity(products.get(product.id) ?? 0),
@@ -445,6 +466,12 @@
     else if (manual) paragraph('Mercado Libre informa ' + quantity(official) + ' pastas en Full. Conteo manual del ' + dateText(tally.date) + '.');
     else if (full.value.alert) paragraph('Full necesita reposición de pasta dental.');
     else if (full.value.pending) paragraph('Full tiene productos pendientes de confirmar.');
+    const archived = (stock?.locations || []).filter(row => row.archived_at);
+    if (archived.length) {
+      subtitle('Depósitos retirados');
+      const retired = list();
+      for (const item of archived) row(retired, item.name, 'Reactivar', { action: () => archiveDepot(item, false) });
+    }
   }
 
   function storeDetails(stores, stock, today, clients) {
@@ -569,6 +596,18 @@
     const local = fetchData(stockPath);
     const stock = local.value?.logistics;
     const pasta = stock && stock.products.filter(product => /pasta|dent[ií]frico|pür nano/i.test(product.name));
+    const office = fetchData(officePath);
+    const workspace = office.value || lastOffice;
+    if (workspace) {
+      const producing = workspace.imports.filter(order => ['ordered', 'manufacturing', 'made'].includes(order.stage));
+      subtitle('Pedidos de fábrica');
+      if (producing.length) {
+        const queue = list();
+        for (const order of producing) importListRow(queue, order, iso.format(new Date()));
+      } else paragraph('No hay pedidos pendientes de fabricación o embarque.');
+      quoteBoard(workspace, ['factory'], 'Presupuestos de fábrica');
+    } else paragraph(unavailable(office, 'pedidos y presupuestos'));
+    subtitle('Existencias');
     if (!pasta) paragraph(unavailable(local, 'inventario de fábrica'));
     else if (pasta.length) {
       const products = list();
@@ -588,12 +627,53 @@
     sources.delete(officePath);
   }
 
+  async function reopenWorkspaceRecord(section, id) {
+    try {
+      const response = await fetch(officePath, { signal: AbortSignal.timeout(12000) });
+      if (!response.ok) throw new Error();
+      lastOffice = await response.json();
+      sources.set(officePath, { pending: false, value: lastOffice });
+      const record = lastOffice[section].find(row => row.id === id);
+      if (!record) throw new Error();
+      render();
+      if (section === 'imports') importDetails(record);
+      else quoteDetails(record);
+    } catch {
+      showFeedback('El cambio quedó guardado. Actualizá Mundo PÜR para volver a abrir el registro.');
+    }
+  }
+
   const importStage = {
     ordered: 'Pedido realizado', manufacturing: 'En fabricación', made: 'Fabricación terminada',
     ready: 'Listo para embarcar', transit: 'En tránsito', customs: 'En aduana', received: 'Recibido'
   };
   const freightMode = { sea: 'Marítimo', air: 'Aéreo', courier: 'Courier', road: 'Terrestre' };
-  const etaLabel = date => date ? dateText(date) + '/' + date.slice(0, 4) : 'Sin fecha estimada';
+  const calendarLabel = date => date ? dateText(date) + '/' + date.slice(0, 4) : '—';
+  const etaLabel = date => date ? calendarLabel(date) : 'Sin fecha estimada';
+  const currencies = ['USDT', 'USD', 'CNY', 'ARS'];
+  const suppliers = { factory: 'Fábrica', broker: 'Despachante', forwarder: 'Forwarder' };
+  const dateFields = [
+    ['Inicio de producción', 'production_started'], ['Fin de producción', 'production_finished'],
+    ['Salida estimada', 'departure_eta'], ['Salida real', 'shipped_on'],
+    ['Llegada estimada', 'eta'], ['Recepción real', 'received_on']
+  ];
+  const costNumber = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 6 });
+  const cost = (micros, currency) => costNumber.format(micros / 1e6) + ' ' + currency;
+  const editableCost = micros => micros ? String(micros / 1e6) : '';
+  const quoteTotal = quote => quote.basis === 'unit' ? quote.price_micros * quote.quantity : quote.price_micros;
+  const quoteUnit = quote => quote.basis === 'unit' ? quote.price_micros
+    : quote.quantity ? quote.price_micros / quote.quantity : null;
+  const positiveNumber = { min: 0.000001, max: 100000000, step: 'any', required: true };
+  const quoteDates = category => category === 'factory'
+    ? ['Inicio estimado de producción', 'Fin estimado de producción'] : ['Salida estimada', 'Llegada estimada'];
+
+  function formSection(label, ...fields) {
+    const section = element('fieldset', null, 'world-form-section');
+    const group = element('div', null, 'world-dialog-fields');
+    group.append(...fields.map(item => item.wrapper));
+    section.append(element('legend', label), group);
+    return section;
+  }
 
   function todayAlerts(tasks) {
     const today = iso.format(new Date());
@@ -627,21 +707,265 @@
     const titleField = field('Pedido o producto', 'title', 'text', [], { required: true, maxLength: 120, value: order.title || '' });
     const origin = field('Origen', 'origin', 'text', [], { required: true, maxLength: 100, value: order.origin || 'China' });
     const destination = field('Destino', 'destination', 'text', [], { required: true, maxLength: 100, value: order.destination || 'Argentina' });
-    const supplier = field('Proveedor', 'supplier', 'text', [], { maxLength: 120, value: order.supplier || '' });
+    const supplier = field('Proveedor de fábrica', 'supplier', 'text', [], { maxLength: 120, value: order.supplier || '' });
+    const broker = field('Despachante', 'broker', 'text', [], { maxLength: 120, value: order.broker || '' });
+    const forwarder = field('Forwarder', 'forwarder', 'text', [], { maxLength: 120, value: order.forwarder || '' });
+    const providers = lastOffice?.quotes || [];
+    const suggestions = [[supplier.control, 'factory'], [broker.control, 'broker'], [forwarder.control, 'forwarder']].map(([control, type]) => {
+      const options = element('datalist');
+      options.id = 'worldProvider-' + type;
+      control.setAttribute('list', options.id);
+      const names = [...new Set(providers.filter(row => row.category === type).map(row => row.supplier))].sort((a,b) => a.localeCompare(b, 'es'));
+      options.append(...names.map(name => new Option(name)));
+      return options;
+    });
     const amount = field('Unidades', 'quantity', 'number', [], { min: 1, max: 100000000, step: 1, value: order.quantity ?? '' });
     const stage = field('Estado', 'stage', 'select', Object.entries(importStage), { value: order.stage || 'ordered' });
-    const eta = field('Llegada estimada', 'eta', 'date', [], { value: order.eta || '' });
     const mode = field('Medio de envío', 'mode', 'select', [['', 'Por definir'], ...Object.entries(freightMode)], { value: order.mode || '' });
     const tracking = field('Referencia de envío', 'tracking', 'text', [], { maxLength: 140, value: order.tracking || '' });
     const note = field('Próximo paso o nota', 'note', 'textarea', [], { rows: 3, maxLength: 600, value: order.note || '' });
-    const grid = element('div', '', 'world-dialog-fields');
-    grid.append(...[origin, destination, supplier, amount, stage, eta, mode, tracking].map(item => item.wrapper));
+    const dates = dateFields.map(([label, key]) => field(label, key, 'date', [], {
+      value: order[key] || '', ...(['departure_eta', 'eta'].includes(key) ? {} : { max: iso.format(new Date()) })
+    }));
     const id = order.id || crypto.randomUUID();
-    editDialog(order.id ? 'Actualizar pedido' : 'Registrar pedido', [titleField.wrapper, grid, note.wrapper], async () => {
+    editDialog(order.id ? 'Actualizar pedido' : 'Registrar pedido', [titleField.wrapper,
+      formSection('Pedido y recorrido', stage, amount, origin, destination, mode, tracking),
+      formSection('Proveedores', supplier, broker, forwarder), ...suggestions,
+      formSection('Fechas de producción y envío', ...dates), note.wrapper], async () => {
       const values = Object.fromEntries(new FormData(editorForm));
       await saveWorkspace('imports', order, { ...values, quantity: amount.control.value === '' ? null : amount.control.valueAsNumber }, id);
       return 'Seguimiento del pedido guardado.';
+    }, { onSaved: () => reopenWorkspaceRecord('imports', id) });
+  }
+
+  function paymentEditor(order, payment = {}) {
+    const concept = field('Concepto', 'concept', 'text', [], { value: payment.concept || '', required: true,
+      maxLength: 120, placeholder: 'Ej. Anticipo de producción' });
+    const date = field('Fecha del pago', 'date', 'date', [], { required: true,
+      value: payment.date || iso.format(new Date()), max: iso.format(new Date()) });
+    const currency = field('Moneda', 'currency', 'select', currencies.map(code => [code, code]), { value: payment.currency || 'USDT' });
+    const amount = field('Importe pagado', 'amount', 'number', [], { ...positiveNumber, value: editableCost(payment.amount_micros) });
+    const id = payment.id || crypto.randomUUID();
+    editDialog(payment.id ? 'Editar pago' : 'Registrar pago', [concept.wrapper, formSection('Pago realizado', date, currency, amount)], async () => {
+      const data = Object.fromEntries(new FormData(editorForm));
+      await saveWorkspace('imports/' + order.id + '/payments', payment, data, id);
+      return 'Pago guardado.';
+    }, { onSaved: () => reopenWorkspaceRecord('imports', order.id) });
+  }
+
+  function quoteEditor(quote = {}, order = null, category = 'factory') {
+    const knownOrders = lastOffice?.imports || [];
+    const product = field('Producto', 'title', 'text', [], { required: true, maxLength: 120, value: quote.title || order?.title || '',
+      placeholder: 'Ej. Pastas dentales PÜR' });
+    const products = element('datalist');
+    products.id = 'worldQuoteProducts';
+    const names = [...new Set([...knownOrders, ...(lastOffice?.quotes || [])].map(row => row.title))];
+    products.append(...names.sort((a,b) => a.localeCompare(b, 'es')).map(name => new Option(name)));
+    product.control.setAttribute('list', products.id);
+    const provider = field('Tipo de proveedor', 'category', 'select', Object.entries(suppliers), { value: quote.category || category });
+    const supplier = field('Nombre del proveedor', 'supplier', 'text', [], { required: true, maxLength: 120, value: quote.supplier || '' });
+    const date = field('Fecha del presupuesto', 'date', 'date', [], { required: true, max: iso.format(new Date()),
+      value: quote.date || iso.format(new Date()) });
+    const quantityField = field('Unidades cotizadas', 'quantity', 'number', [], { min: 1, max: 100000000, step: 1, value: quote.quantity ?? '' });
+    const currency = field('Moneda', 'currency', 'select', currencies.map(code => [code, code]), { value: quote.currency || 'USD' });
+    const basis = field('Tipo de precio', 'basis', 'select', [['unit', 'Por unidad'], ['flat', 'Por el total']],
+      { value: quote.basis || (category === 'factory' ? 'unit' : 'flat') });
+    const price = field('Precio cotizado', 'price', 'number', [], { ...positiveNumber, value: editableCost(quote.price_micros) });
+    const linked = field('Pedido vinculado', 'order_id', 'select', [['', 'Sin vincular'], ...knownOrders.map(row => [row.id, row.title])],
+      { value: quote.order_id || order?.id || '' });
+    const note = field('Condiciones o detalles', 'note', 'textarea', [], { rows: 3, maxLength: 600, value: quote.note || '',
+      placeholder: 'Ej. Plazo, flete incluido, impuestos o vigencia' });
+    const start = field('', 'start_eta', 'date', [], { value: quote.start_eta || '' });
+    const end = field('', 'end_eta', 'date', [], { value: quote.end_eta || '' });
+    const total = element('p', '', 'world-calc');
+    function updateDateLabels() {
+      const [first, second] = quoteDates(provider.control.value);
+      start.wrapper.replaceChildren(first, start.control);
+      end.wrapper.replaceChildren(second, end.control);
+    }
+    function updateQuote() {
+      const unit = basis.control.value === 'unit';
+      quantityField.control.required = unit;
+      const amount = price.control.valueAsNumber * (unit ? quantityField.control.valueAsNumber : 1);
+      total.textContent = Number.isFinite(amount) ? 'Total cotizado · ' + cost(amount * 1e6, currency.control.value) : '';
+      total.hidden = !Number.isFinite(amount);
+    }
+    for (const input of [basis.control, currency.control, price.control, quantityField.control]) input.addEventListener('input', updateQuote);
+    provider.control.addEventListener('change', () => {
+      updateDateLabels();
+      if (!quote.id && !price.control.value) {
+        basis.control.value = provider.control.value === 'factory' ? 'unit' : 'flat';
+        updateQuote();
+      }
     });
+    linked.control.addEventListener('change', () => {
+      if (!product.control.value) product.control.value = knownOrders.find(row => row.id === linked.control.value)?.title || '';
+    });
+    updateDateLabels();
+    updateQuote();
+    const id = quote.id || crypto.randomUUID();
+    editDialog(quote.id ? 'Editar presupuesto' : 'Nuevo presupuesto', [product.wrapper, products, linked.wrapper,
+      formSection('Proveedor', provider, supplier, date), formSection('Importes', currency, basis, quantityField, price), total,
+      formSection('Fechas que propone el proveedor', start, end), note.wrapper],
+    async () => {
+      const data = Object.fromEntries(new FormData(editorForm));
+      await saveWorkspace('quotes', quote, { ...data, quantity: quantityField.control.valueAsNumber || null }, id);
+      return 'Presupuesto guardado.';
+    }, { onSaved: () => reopenWorkspaceRecord('quotes', id) });
+  }
+
+  function quoteRow(queue, quote, showProduct = true) {
+    const perUnit = quoteUnit(quote);
+    const schedule = [quote.start_eta, quote.end_eta].filter(Boolean).map(calendarLabel).join(' → ');
+    row(queue, showProduct ? quote.title + ' · ' + quote.supplier : quote.supplier, cost(quoteTotal(quote), quote.currency), {
+      note: [suppliers[quote.category], quote.quantity ? quantity(quote.quantity) + ' u.' : '',
+        perUnit === null ? '' : cost(perUnit, quote.currency) + '/u.', schedule || calendarLabel(quote.date)].filter(Boolean).join(' · '),
+      action: () => quoteDetails(quote)
+    });
+  }
+
+  const quoteSelection = {};
+  function quoteBoard(workspace, categories, heading) {
+    subtitle(heading);
+    actions(actionButton('Agregar presupuesto', () => quoteEditor({}, null, categories[0]), true));
+    const quotes = (workspace.quotes || []).filter(quote => categories.includes(quote.category));
+    if (!quotes.length) return paragraph('Todavía no hay presupuestos para comparar.');
+    const id = categories[0];
+    const productNames = [...new Map(quotes.map(quote => [normalized(quote.title), quote.title]))]
+      .sort((a,b) => a[1].localeCompare(b[1], 'es'));
+    const selected = quoteSelection[id] || {};
+    const product = field('Comparar por producto', 'product_filter', 'select', [['', 'Todos los productos'], ...productNames],
+      { value: productNames.some(([key]) => key === selected.product) ? selected.product : '' });
+    const category = field('Tipo de proveedor', 'supplier_filter', 'select',
+      [['', 'Todos'], ...categories.map(key => [key, suppliers[key]])], { value: selected.category || '' });
+    const filters = element('div', '', 'world-quote-filters');
+    filters.append(product.wrapper);
+    if (categories.length > 1) filters.append(category.wrapper);
+    content.append(filters);
+    const matches = element('div');
+    content.append(matches);
+    function filter() {
+      quoteSelection[id] = { product: product.control.value, category: category.control.value };
+      matches.replaceChildren();
+      const filtered = quotes.filter(quote =>
+        (!product.control.value || normalized(quote.title) === product.control.value) &&
+        (!category.control.value || quote.category === category.control.value));
+      if (!filtered.length) return matches.append(element('p', 'No hay presupuestos con esos filtros.'));
+      const queue = list(matches);
+      for (const quote of filtered.sort((a,b) => a.title.localeCompare(b.title, 'es') || b.date.localeCompare(a.date))) {
+        quoteRow(queue, quote, !product.control.value);
+      }
+    }
+    product.control.addEventListener('change', filter);
+    category.control.addEventListener('change', filter);
+    filter();
+  }
+
+  const documentLabels = { invoice: 'Invoice', payment: 'Comprobante de pago', photo: 'Foto', quote: 'Presupuesto', other: 'Otro' };
+  const documentFormats = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
+    webp: 'image/webp', heic: 'image/heic', heif: 'image/heif' };
+  const documentPath = (section, record, id) => officePath + '/' + section + '/' + record.id + '/documents/' + id;
+
+  function documentEditor(section, record) {
+    const categories = section === 'imports' ? ['invoice', 'payment', 'photo', 'other'] : ['quote', 'photo', 'other'];
+    const category = field('Tipo de archivo', 'category', 'select', categories.map(key => [key, documentLabels[key]]));
+    const payments = record.payments || [];
+    const payment = field('Pago asociado', 'payment', 'select', [['', 'Sin asociar'], ...payments
+      .map(row => [row.id, row.concept + ' · ' + calendarLabel(row.date) + ' · ' + cost(row.amount_micros, row.currency)])]);
+    const updatePayment = () => { payment.wrapper.hidden = category.control.value !== 'payment' || !payments.length; };
+    category.control.addEventListener('change', updatePayment);
+    updatePayment();
+    const upload = field('Archivo', 'upload', 'file', [], { required: true, accept: '.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif' });
+    const id = crypto.randomUUID();
+    editDialog('Adjuntar archivo', [category.wrapper, payment.wrapper, upload.wrapper,
+      element('p', 'PDF, JPG, PNG, WebP o HEIC. Hasta 8 MB por archivo.', 'world-dialog-note')], async () => {
+      const file = upload.control.files[0];
+      const type = Object.values(documentFormats).includes(file?.type)
+        ? file.type : documentFormats[file?.name.split('.').at(-1).toLowerCase()];
+      if (!file || !type) throw new Error('Elegí un PDF o una foto admitida.');
+      if (file.size > 8 * 1024 * 1024) throw new Error('El archivo supera los 8 MB.');
+      const response = await fetch(documentPath(section, record, id), {
+        method: 'PUT', body: file, headers: { 'Content-Type': type, 'X-Document-Kind': category.control.value,
+          'X-Payment-Id': payment.wrapper.hidden ? '' : payment.control.value, 'X-File-Name': encodeURIComponent(file.name) }
+      });
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'No se pudo adjuntar el archivo.');
+      return 'Archivo adjuntado.';
+    }, { onSaved: () => reopenWorkspaceRecord(section, record.id) });
+  }
+
+  function documentsSection(body, section, record, dialog) {
+    const heading = element('h3', section === 'imports' ? 'Invoices, comprobantes y fotos' : 'Archivos del presupuesto');
+    heading.id = 'worldOrderDocuments';
+    body.append(heading);
+    if (!lastOffice?.permissions?.documents) {
+      return body.append(element('p', 'Abrí el dashboard con tu acceso de Finanzas para adjuntar o descargar archivos.', 'world-dialog-note'));
+    }
+    const bar = element('div', '', 'world-panel-actions');
+    bar.append(actionButton('Adjuntar archivo', () => { dialog.close(); documentEditor(section, record); }));
+    body.append(bar);
+    if (!record.documents?.length) return;
+    const files = list(body);
+    for (const file of record.documents) {
+      const linked = record.payments?.find(row => row.id === file.payment);
+      const href = documentPath(section, record, file.id);
+      const remove = actionButton('Quitar', () => {
+        dialog.close();
+        editDialog('Quitar archivo', [element('p', 'Se va a eliminar ' + file.name + ' de este registro.', 'world-dialog-note')], async () => {
+          await write(href, 'DELETE');
+          return 'Archivo quitado.';
+        }, { saveLabel: 'Quitar archivo', onSaved: () => reopenWorkspaceRecord(section, record.id) });
+      });
+      row(files, file.name, 'Descargar', { href, note: [documentLabels[file.category], linked?.concept].filter(Boolean).join(' · '), extra: remove });
+      const anchor = files.lastElementChild.querySelector('a');
+      anchor.download = file.name;
+      if (['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        const picture = element('img', '', 'world-file-preview');
+        Object.assign(picture, { src: href + '?preview=1', alt: '', loading: 'lazy', width: 44, height: 38 });
+        anchor.prepend(picture);
+        anchor.classList.add('world-file-link');
+      }
+    }
+  }
+
+  function quoteDetails(quote) {
+    const dialog = byId('worldClient');
+    const body = byId('worldClientBody');
+    byId('worldClientTitle').textContent = quote.title;
+    body.replaceChildren(element('p', suppliers[quote.category] + ' · ' + quote.supplier, 'world-dialog-note'));
+    const perUnit = quoteUnit(quote);
+    const [start, end] = quoteDates(quote.category);
+    metrics([['Total cotizado', cost(quoteTotal(quote), quote.currency)],
+      ['Precio por unidad', perUnit === null ? '—' : cost(perUnit, quote.currency)], ['Unidades', quantity(quote.quantity)],
+      ['Fecha del presupuesto', calendarLabel(quote.date)],
+      ...(quote.start_eta || quote.end_eta ? [[start, calendarLabel(quote.start_eta)], [end, calendarLabel(quote.end_eta)]] : [])], body);
+    if (quote.note) body.append(element('p', quote.note, 'world-dialog-note world-import-note'));
+    const bar = element('div', '', 'world-panel-actions');
+    bar.append(actionButton('✎ Editar presupuesto', () => { dialog.close(); quoteEditor(quote); }, true));
+    const order = lastOffice?.imports.find(row => row.id === quote.order_id);
+    if (order) bar.append(actionButton('Ver pedido vinculado', () => { dialog.close(); importDetails(order); }));
+    body.append(bar);
+    documentsSection(body, 'quotes', quote, dialog);
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function paymentsSection(body, order, dialog) {
+    const heading = element('h3', 'Pagos realizados');
+    heading.id = 'worldOrderPayments';
+    body.append(heading);
+    const payments = order.payments || [];
+    if (payments.length) {
+      const totals = new Map();
+      for (const payment of payments) totals.set(payment.currency, (totals.get(payment.currency) || 0) + payment.amount_micros);
+      metrics(currencies.filter(code => totals.has(code)).map(code => ['Total pagado · ' + code, cost(totals.get(code), code)]), body);
+      const queue = list(body);
+      for (const payment of [...payments].sort((a,b) => b.date.localeCompare(a.date))) {
+        row(queue, payment.concept, cost(payment.amount_micros, payment.currency), { note: calendarLabel(payment.date) + ' · Editar',
+          action: () => { dialog.close(); paymentEditor(order, payment); } });
+      }
+    } else body.append(element('p', 'Todavía no hay pagos registrados.', 'world-dialog-note'));
+    const bar = element('div', '', 'world-panel-actions');
+    bar.append(actionButton('Registrar pago', () => { dialog.close(); paymentEditor(order); }));
+    body.append(bar);
   }
 
   function importDetails(order) {
@@ -651,20 +975,53 @@
     const route = element('div', '', 'world-route');
     route.append(element('strong', order.origin), element('span', '→', 'world-route-arrow'), element('strong', order.destination));
     body.replaceChildren(route);
-    metrics([['Estado', importStage[order.stage]], ['Llegada estimada', etaLabel(order.eta)],
-      ['Unidades', quantity(order.quantity)], ['Medio de envío', freightMode[order.mode] || 'Por definir']], body);
-    for (const [label, value] of [['Proveedor', order.supplier], ['Referencia de envío', order.tracking], ['Próximo paso', order.note]]) {
-      if (value) body.append(element('p', label + ' · ' + value, 'world-dialog-note world-import-note'));
+    metrics([['Estado', importStage[order.stage]], ['Unidades', quantity(order.quantity)],
+      ['Medio de envío', freightMode[order.mode] || 'Por definir'], ['Referencia de envío', order.tracking || '—']], body);
+    const bar = element('div', '', 'world-panel-actions');
+    bar.append(actionButton('✎ Actualizar pedido', () => { dialog.close(); importEditor(order); }, true));
+    for (const [label, target] of [['Pagos', 'worldOrderPayments'], ['Archivos', 'worldOrderDocuments'], ['Presupuestos', 'worldOrderQuotes']]) {
+      bar.append(actionButton(label, () => byId(target).scrollIntoView({ block: 'start' })));
     }
+    body.append(bar, element('h3', 'Fechas de producción y envío'));
+    metrics(dateFields.map(([label, key]) => [label, calendarLabel(order[key])]), body);
+    body.append(element('h3', 'Proveedores del pedido'));
+    metrics([['Fábrica', order.supplier || '—'], ['Despachante', order.broker || '—'], ['Forwarder', order.forwarder || '—']], body);
+    if (order.note) body.append(element('p', 'Próximo paso · ' + order.note, 'world-dialog-note world-import-note'));
+    paymentsSection(body, order, dialog);
+    documentsSection(body, 'imports', order, dialog);
+
+    const quoteHeading = element('h3', 'Presupuestos de este producto');
+    quoteHeading.id = 'worldOrderQuotes';
+    body.append(quoteHeading);
+    const quotes = (lastOffice?.quotes || []).filter(quote => quote.order_id === order.id ||
+      (normalized(quote.title) === normalized(order.title) && !quote.order_id));
+    if (quotes.length) {
+      const queue = list(body);
+      for (const quote of quotes) quoteRow(queue, quote, false);
+    }
+    const quoteBar = element('div', '', 'world-panel-actions');
+    quoteBar.append(actionButton('Agregar presupuesto', () => { dialog.close(); quoteEditor({}, order, 'broker'); }));
+    body.append(quoteBar);
+
     if (order.timeline.length) {
-      body.append(element('h3', 'Historial de estados'));
-      const history = list(body);
+      const detail = element('details', '', 'world-history');
+      detail.append(element('summary', 'Historial de estados'));
+      const history = list(detail);
       for (const event of [...order.timeline].reverse()) row(history, importStage[event.stage], '', {
         note: 'Registrado el ' + meetingDate.format(new Date(event.at))
       });
+      body.append(detail);
     }
-    body.append(actionButton('✎ Actualizar pedido', () => { dialog.close(); importEditor(order); }, true));
-    dialog.showModal();
+    dialog.scrollTop = 0;
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function importListRow(queue, order, today) {
+    const delayed = order.stage !== 'received' && order.eta && order.eta < today;
+    const nextDate = order.received_on ? 'Recibido ' + calendarLabel(order.received_on)
+      : order.eta ? (delayed ? 'Llegada estimada vencida ' : 'Llegada estimada ') + etaLabel(order.eta)
+      : order.departure_eta ? 'Salida estimada ' + calendarLabel(order.departure_eta) : 'Sin fecha estimada';
+    row(queue, order.title, 'Ver', { note: importStage[order.stage] + ' · ' + nextDate, action: () => importDetails(order) });
   }
 
   function imports() {
@@ -684,13 +1041,13 @@
     const visible = (importFilter === 'active' ? opened : importFilter === 'received'
       ? orders.filter(item => item.stage === 'received') : orders).sort((a,b) => (a.eta || '9999').localeCompare(b.eta || '9999') ||
         b.updated_at.localeCompare(a.updated_at));
-    if (!visible.length) return paragraph('No hay pedidos en esta vista.');
-    const queue = list();
-    for (const order of visible) {
-      const delayed = order.stage !== 'received' && order.eta && order.eta < today;
-      row(queue, order.title, 'Ver', { note: [importStage[order.stage], order.eta ? (delayed ? 'Fecha vencida ' : 'Llegada estimada ') +
-        etaLabel(order.eta) : 'Sin fecha estimada'].join(' · '), action: () => importDetails(order) });
+    if (visible.length) {
+      const queue = list();
+      for (const order of visible) importListRow(queue, order, today);
+    } else {
+      paragraph('No hay pedidos en esta vista.');
     }
+    quoteBoard(state.value || lastOffice, ['broker', 'forwarder'], 'Presupuestos de logística');
   }
 
   function accountEditor(account = {}) {

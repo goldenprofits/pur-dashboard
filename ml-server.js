@@ -17,7 +17,8 @@ const { createFinanceOverview } = require('./lib/finance-overview');
 const { HISTORY_FILE } = require('./lib/finance-history');
 const { REGISTER_FILE, readRegister } = require('./lib/finance-register');
 const { stockReport } = require('./lib/finance-stock');
-const { readOffice, saveOffice } = require('./lib/world-office');
+const { readOffice, visibleOfficeRecord, saveOffice, savePayment } = require('./lib/world-office');
+const { TYPES: DOCUMENT_TYPES, saveDocument, readDocument, removeDocument, listDocuments } = require('./lib/world-documents');
 const { TYPES: RECEIPT_TYPES, saveReceiptFile, readReceiptFile, listReceiptFiles } = require('./lib/finance-receipts');
 const legacyApp = require('./server');
 const app = express();
@@ -90,20 +91,59 @@ app.use((req,res,next) => {
 app.use('/api/tasks', tasks.router());
 app.get(['/tareas', '/tareas.html'], accessScreen('tasks.html'));
 app.get('/mundo', accessScreen('world.html'));
-app.get('/api/finance/world', (req, res) => res.json(readOffice()));
-for (const kind of ['accounts', 'meetings', 'imports']) {
-  const route = '/api/finance/world/' + kind;
-  const save = (req, res) => {
+const worldRoute = '/api/finance/world';
+const worldHandler = handler => (req, res) => {
+  try { handler(req, res); }
+  catch (error) { res.status(error.status || 422).json({ error: error.code ? 'No se pudo guardar el cambio.' : error.message }); }
+};
+app.get(worldRoute, (req, res) => res.json(readOffice(req.canAccessReceiptFiles)));
+for (const kind of ['accounts', 'meetings', 'imports', 'quotes']) {
+  const route = worldRoute + '/' + kind;
+  const save = worldHandler((req, res) => {
     const editing = req.method === 'PUT';
-    try {
-      res.status(editing ? 200 : 201).json(saveOffice(kind, req.params.id || req.body?.id, req.body, editing));
-    } catch (error) {
-      res.status(error.status || 422).json({ error: error.message });
-    }
-  };
+    const row = saveOffice(kind, req.params.id || req.body?.id, req.body || {}, editing);
+    res.status(editing ? 200 : 201).json(['accounts', 'meetings'].includes(kind) ? row
+      : visibleOfficeRecord(row, req.canAccessReceiptFiles));
+  });
   app.post(route, save);
   app.put(route + '/:id', save);
 }
+const paymentRoute = worldRoute + '/imports/:order/payments';
+const paymentHandler = worldHandler((req, res) => {
+  const editing = req.method === 'PUT';
+  res.status(editing ? 200 : 201).json(savePayment(req.params.order, req.params.id || req.body?.id, req.body || {}, editing));
+});
+app.post(paymentRoute, paymentHandler);
+app.put(paymentRoute + '/:id', paymentHandler);
+
+const documentRoute = worldRoute + '/:kind(imports|quotes)/:record/documents/:id';
+const teamDocuments = (req, res, next) => {
+  if (!req.canAccessReceiptFiles) return res.status(403).json({ error: 'Abrí el dashboard con tu acceso del equipo para gestionar los archivos.' });
+  next();
+};
+const documentParser = express.raw({ type: Object.keys(DOCUMENT_TYPES), limit: '8mb' });
+app.route(documentRoute)
+  .get(teamDocuments, worldHandler((req, res) => {
+    const { kind, record, id } = req.params;
+    const file = readDocument(kind, record, id);
+    if (req.query.preview !== '1' || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) res.attachment(file.name);
+    res.type(file.type).send(file.bytes);
+  }))
+  .put(teamDocuments, (req, res, next) => documentParser(req, res, error => {
+    if (error) return res.status(error.status || 400).json({ error: error.status === 413
+      ? 'El archivo supera los 8 MB.' : 'No se pudo leer el archivo.' });
+    next();
+  }), worldHandler((req, res) => {
+    const { kind, record, id } = req.params;
+    res.status(201).json(saveDocument(kind, record, id, { type: req.get('content-type')?.split(';')[0],
+      bytes: req.body, category: req.get('x-document-kind'), payment: req.get('x-payment-id') || '',
+      filename: req.get('x-file-name') }));
+  }))
+  .delete(teamDocuments, worldHandler((req, res) => {
+    const { kind, record, id } = req.params;
+    removeDocument(kind, record, id);
+    res.sendStatus(204);
+  }));
 const fullStock = createFullStock(ml, () => process.env.ML_USER_ID);
 app.get('/api/full-stock', async (req, res) => res.json(await fullStock()));
 app.get('/api/finance-overview', async (req, res) => {
@@ -207,7 +247,8 @@ app.get('/api/internal/backup', (req, res) => {
       [HISTORY_FILE]: store.read(HISTORY_FILE, null),
       [REGISTER_FILE]: store.read(REGISTER_FILE, null)
     },
-    receipt_files: listReceiptFiles()
+    receipt_files: listReceiptFiles(),
+    world_files: listDocuments()
   });
 });
 app.get('/api/manual-sales/summary', (req, res) => {

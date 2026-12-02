@@ -182,7 +182,7 @@
       balance: () => tableCard('Existencias',['Producto','Ubicación','Lote','Unidades'],stock.balances.map(row =>
         [nameOf('products',row.product),nameOf('locations',row.location),row.lot || '—',qty(row.units)])),
       locations: () => tableCard('Ubicaciones',['Nombre','Unidades'],stock.locations.map(row =>
-        [row.name,qty(stock.balances.reduce((sum,item) => sum + (item.location === row.id ? item.units : 0),0))]),'location'),
+        [row.name + (row.archived_at ? ' · Retirado' : ''),qty(stock.balances.reduce((sum,item) => sum + (item.location === row.id ? item.units : 0),0))]),'location'),
       contacts: () => tableCard('Contactos',['Nombre','Tipo','Contacto'],stock.contacts.map(row =>
         [row.name,row.role,row.info || '—']),'contact'),
       sales: () => tableCard('Ventas',['Fecha','Cliente','Vendedor','Total ARS','Cobrado ARS','Pendiente ARS'],[...stock.sales].reverse().map(row =>
@@ -283,7 +283,7 @@
         field('Canal de ingresos','category',{ options:data.settings.categories.filter(row => row.type === 'income' && row.active).map(row => row.name),required:false }),notes());
     } else {
       const sale = kind === 'sale';
-      const locationOptions = optionNames(stock.locations);
+      const locationOptions = optionNames(stock.locations.filter(location => !location.archived_at));
       if (!stock.products.length) blocked = 'Creá un producto en la pestaña Productos antes de registrar stock.';
       const clients = stock.contacts.filter(row => row.role !== 'vendedor');
       if (sale && !clients.length) blocked = 'Creá un cliente en Vendedores & Distribuidores para registrar una venta.';

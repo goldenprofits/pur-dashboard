@@ -81,7 +81,7 @@
     const button = form.querySelector('button');
     button.disabled = true;
     try {
-      const result = await request('/api/team/invites', 'POST', { label: form.elements.label.value });
+      const result = await request('/api/team/invites', 'POST', Object.fromEntries(new FormData(form)));
       byId('inviteLink').value = new URL(result.path, location.origin).href;
       byId('inviteResult').hidden = false;
       status('Invitación lista.');

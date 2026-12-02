@@ -370,6 +370,78 @@ test('imports retain the history of logistics stages and reject stale edits', as
   assert.deepEqual(saved.timeline.map(event => event.stage), ['manufacturing','transit']);
 });
 
+test('orders keep exact payments, provider budgets, milestones and protected documents together', async () => {
+  const root = base + '/api/finance/world';
+  const today = arDate(new Date().toISOString());
+  const order = { id: randomUUID(), title: 'Pedido con presupuesto', origin: 'China', destination: 'Argentina',
+    stage: 'manufacturing', supplier: 'Fábrica A', broker: 'Despachante A', forwarder: 'Forwarder A',
+    production_started: today, departure_eta: '2099-02-01', eta: '2099-03-01' };
+  const send = (suffix, method, body) => fetch(root + suffix, {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  assert.equal((await send('/imports','POST', { ...order, shipped_on: '2001-03-01' })).status, 422);
+  assert.equal((await send('/imports','POST', { ...order, eta: '2099-01-31' })).status, 422);
+  assert.equal((await send('/imports','POST',order)).status, 201);
+  const path = '/imports/' + order.id;
+  const payment = { id: randomUUID(), concept: 'Anticipo proveedor', date: today, amount: '421.123456', currency: 'USDT' };
+  const paymentResult = await send(path + '/payments', 'POST', payment);
+  assert.equal(paymentResult.status, 201);
+  assert.equal((await paymentResult.json()).amount_micros, 421123456);
+  assert.equal((await send(path + '/payments', 'POST', payment)).status, 201);
+  assert.equal((await send(path + '/payments', 'POST', { ...payment, id: randomUUID(), currency: 'USD' })).status, 422);
+  assert.equal((await send(path + '/payments/' + payment.id, 'PUT', { ...payment, amount: '425', version: 0 })).status, 409);
+  assert.equal((await send(path + '/payments/' + payment.id, 'PUT', { ...payment, amount: '425.123456', version: 1 })).status, 200);
+
+  const quote = { id: randomUUID(), title: order.title, supplier: 'Fábrica B', date: today,
+    currency: 'USD', category: 'factory', basis: 'unit', price: '.123456', quantity: 1200, order_id: order.id };
+  const quoteResult = await send('/quotes', 'POST', quote);
+  assert.equal(quoteResult.status, 201);
+  assert.equal((await quoteResult.json()).price_micros, 123456);
+  const freight = { ...quote, id: randomUUID(), supplier: 'Forwarder C', category: 'forwarder', basis: 'flat', quantity: null, price: '2500.50',
+    start_eta: '2099-02-01', end_eta: '2099-03-01' };
+  assert.equal((await send('/quotes', 'POST', freight)).status, 201);
+  assert.equal((await send('/quotes', 'POST', { ...freight, id: randomUUID(), end_eta: '2099-01-31' })).status, 422);
+  assert.equal((await send('/quotes', 'POST', { ...freight, id: randomUUID(), order_id: randomUUID() })).status, 422);
+
+  const grant = invite(process.env.SESSION_SECRET, 'Importaciones de prueba', 'finance');
+  const activation = await fetch(base + '/api/team/activate', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invite: grant, next: '/mundo' })
+  });
+  assert.equal((await activation.json()).next, '/mundo');
+  const cookie = activation.headers.get('set-cookie').split(';')[0];
+  const document = randomUUID();
+  const url = root + path + '/documents/' + document;
+  const pdf = '%PDF-1.4\n%%EOF';
+  const headers = { 'Content-Type': 'application/pdf', 'X-Document-Kind': 'payment',
+    'X-Payment-Id': payment.id, 'X-File-Name': encodeURIComponent('Anticipo PÜR.pdf') };
+  const upload = (authenticated, data = pdf) => fetch(url, {
+    method: 'PUT', headers: { ...headers, ...(authenticated ? { Cookie: cookie } : {}) }, body: data
+  });
+  assert.equal((await upload(false)).status, 403);
+  assert.equal((await upload(true, 'Not a PDF')).status, 422);
+  assert.equal((await upload(true)).status, 201);
+  assert.equal((await upload(true)).status, 201);
+  const publicEdit = await send(path, 'PUT', { ...order, stage: 'transit', shipped_on: today, version: 1 });
+  assert.equal(publicEdit.status, 200);
+  assert.deepEqual((await publicEdit.json()).documents, []);
+  const state = (await (await fetch(root, { headers: { Cookie: cookie } })).json()).imports.find(row => row.id === order.id);
+  assert.equal(state.documents.length, 1);
+  assert.equal(state.documents[0].payment, payment.id);
+  assert.equal(state.documents[0].name, 'Anticipo PÜR.pdf');
+  assert.equal(state.payments.length, 1);
+  assert.equal(state.payments[0].amount_micros, 425123456);
+  assert.equal(state.forwarder, 'Forwarder A');
+  assert.equal((await fetch(url)).status, 403);
+  const download = await fetch(url, { headers: { Cookie: cookie } });
+  assert.equal(await download.text(), pdf);
+  assert.match(download.headers.get('content-disposition'), /^attachment/);
+  const key = createHmac('sha256', process.env.SESSION_SECRET).update('pur-service-v1:dashboard-backup').digest('hex');
+  const backup = await (await fetch(base + '/api/internal/backup', { headers: { Authorization: `Bearer ${key}` } })).json();
+  assert.equal(Buffer.from(backup.world_files['world-document-' + order.id + '-' + document + '.json'].data, 'base64').toString(), pdf);
+  assert.equal((await fetch(url, { method: 'DELETE', headers: { Cookie: cookie } })).status, 204);
+  assert.equal((await fetch(url, { headers: { Cookie: cookie } })).status, 404);
+});
+
 test('stock transfers, sales and collections keep inventory and financial movements consistent', async () => {
   const store = require('../lib/store');
   const { HISTORY_FILE, validateHistory } = require('../lib/finance-history');
@@ -439,6 +511,17 @@ test('stock transfers, sales and collections keep inventory and financial moveme
   assert.equal(byLocation.locations.find(row => row.id === branch).name, 'Sucursal editada');
   assert.equal(byLocation.balances.find(row => row.location === branch).units, 33);
   assert.equal(byLocation.balances.find(row => row.location === 'origen').units, 15);
+  const removeLocation = { kind: 'location-archive', locationId: location, version: 1, archive: true };
+  assert.equal((await send(removeLocation)).status, 422);
+  await save({ kind: 'transfer', from: location, to: 'origen', reason: 'Mudanza', items: [item(0, 3)] });
+  await save(removeLocation);
+  const archived = (await (await fetch(path)).json()).logistics;
+  assert.equal(archived.locations.find(row => row.id === location).archived_at, today);
+  assert.ok(archived.movements.some(row => row.from === location));
+  assert.equal((await send({ kind: 'count', product, location, expected: 0, units: 1 })).status, 422);
+  assert.equal((await send({ ...removeLocation, archive: false })).status, 409);
+  await save({ ...removeLocation, archive: false, version: 2 });
+  assert.equal((await (await fetch(path)).json()).logistics.locations.find(row => row.id === location).archived_at, '');
   await save({ kind: 'full-count', units: null, version: 1 });
   const manualSale = { id: randomUUID(), channel: 'wholesale', date: today, customer: 'Cliente prueba',
     items: [{ product: 'Pasta prueba', units: 3 }], revenue: 290 };

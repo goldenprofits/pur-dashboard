@@ -20,7 +20,7 @@
 .team-card a { color: var(--text); font-size: 13px; }
 .team-card form, #inviteResult { display: grid; gap: 8px; }
 .team-card [hidden] { display: none !important; }
-.team-card input {
+.team-card input, .team-card select {
   display: block;
   width: 100%;
   margin-top: 4px;

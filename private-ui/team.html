@@ -7,8 +7,8 @@
   <link rel="icon" href="/favicon.ico?v=pur1">
   <link rel="icon" href="/pur-isotipo.png?v=pur1" type="image/png" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/team-access.css">
-  <script src="/team-access.js" defer></script>
+  <link rel="stylesheet" href="/team-access.css?v=2">
+  <script src="/team-access.js?v=2" defer></script>
 </head>
 <body class="team-screen">
   <main class="team-card">
@@ -16,6 +16,7 @@
     <h1>Acceso del equipo</h1>
     <form id="inviteDevice">
       <label>Nombre del dispositivo <input name="label" required maxlength="80" placeholder="Ej. celular de Nico"></label>
+      <label>Acceso <select name="role"><option value="member">Equipo</option><option value="finance">Finanzas y adjuntos</option></select></label>
       <button class="team-button" type="submit">Crear invitación</button>
     </form>
     <div id="inviteResult" hidden>

@@ -245,7 +245,12 @@ button:focus-visible, a:focus-visible, h2:focus-visible, canvas:focus-visible { 
   color: var(--ink);
 }
 .world-dialog::backdrop { background: #0c241caa; }
-.world-dialog-heading { display: flex; align-items: start; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+.world-dialog-heading {
+  display: flex; align-items: start; justify-content: space-between; gap: 8px;
+  position: sticky; top: -20px; z-index: 1;
+  margin: -20px -20px 12px; padding: 20px 20px 10px;
+  background: var(--panel);
+}
 .world-dialog-heading h2 { font: 800 1.42rem/1.15 "Trebuchet MS", system-ui, sans-serif; margin: 0; }
 .world-dialog form { display: grid; gap: 10px; }
 .world-dialog label { display: grid; gap: 4px; min-width: 0; font-size: .86rem; font-weight: 650; }
@@ -261,6 +266,12 @@ button:focus-visible, a:focus-visible, h2:focus-visible, canvas:focus-visible { 
 }
 .world-dialog textarea { resize: vertical; }
 .world-dialog-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.world-form-section { margin: 0; padding: 10px; min-width: 0; border: 1px solid var(--stroke); border-radius: 9px; }
+.world-form-section legend { padding-inline: 5px; color: var(--mint); font-size: .83rem; font-weight: 750; }
+.world-calc { margin: 0; padding: 8px 10px; border-radius: 7px; background: #e6eedb; color: var(--mint); font-weight: 750; }
+.world-quote-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.world-quote-filters label { display: grid; gap: 4px; min-width: 0; color: var(--muted); font-size: .8rem; font-weight: 650; }
+.world-quote-filters select { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--stroke); border-radius: 7px; font: inherit; color: var(--ink); background: #fffdf5; }
 .world-dialog-note, .world-dialog-error { font-size: .86rem; margin: 0; color: var(--muted); }
 .world-import-note { margin-bottom: 7px; overflow-wrap: anywhere; }
 .world-route {
@@ -272,8 +283,13 @@ button:focus-visible, a:focus-visible, h2:focus-visible, canvas:focus-visible { 
 .world-route-arrow { color: #f0c77f; font-size: 1.1rem; }
 .world-dialog-error { color: #a13639; }
 .world-dialog .world-panel-actions { margin: 2px 0 0; }
-.world-dialog h3 { font-size: .93rem; }
+.world-dialog h3 { font-size: .93rem; scroll-margin-top: 65px; }
 .world-dialog .world-list { margin-bottom: 10px; }
+.world-dialog .world-file-link { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+.world-file-preview { display: block; object-fit: cover; border: 1px solid var(--stroke); border-radius: 5px; }
+.world-history { margin-top: 16px; padding: 10px; border: 1px solid var(--stroke); border-radius: 8px; }
+.world-history summary { cursor: pointer; font-size: .89rem; font-weight: 750; }
+.world-history .world-list { margin: 8px 0 0; }
 .world-dialog :is(input,textarea,select):focus-visible { outline: 2px solid var(--mint); }
 [hidden] { display: none !important; }
 @media (max-width: 1050px) { .world-shell { width: min(100% - 40px, 1460px); } }
