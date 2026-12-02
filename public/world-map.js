@@ -11,15 +11,17 @@
     { id: 'fabrica', x: 12, y: 171, w: 102, h: 116, door: 64, wall: '#4c6c5c', floor: '#bbccae', tile: '#a6b998', name: 'FÁBRICA' },
     { id: 'tiendas', x: 124, y: 171, w: 92, h: 116, door: 168, wall: '#a55f4b', floor: '#e3b495', tile: '#d5a788', name: 'TIENDAS' },
     { id: 'marketing', x: 226, y: 171, w: 102, h: 116, door: 276, wall: '#766086', floor: '#d0bdd7', tile: '#bfafc6', name: 'MARKETING' },
-    { id: 'caja', x: 338, y: 171, w: 90, h: 116, door: 382, wall: '#5d725a', floor: '#d5d8a5', tile: '#c6c992', name: 'CAJA' }
+    { id: 'caja', x: 338, y: 171, w: 90, h: 116, door: 382, wall: '#5d725a', floor: '#d5d8a5', tile: '#c6c992', name: 'CAJA' },
+    { id: 'reuniones', x: 438, y: 171, w: 74, h: 116, door: 475, wall: '#796957', floor: '#e0cda2', tile: '#c6b890', name: 'REUNIONES' }
   ];
   const staff = [
-    { id: 'adri', x: 66, y: 99, hair: '#e1e4dc', skin: '#f0be94', shirt: '#52936b', style: 'bun' },
+    { id: 'adri', x: 66, y: 99, hair: '#aebbb5', skin: '#f0be94', shirt: '#52936b', style: 'bun' },
     { id: 'matias', x: 141, y: 99, hair: '#46382e', skin: '#da9e75', shirt: '#538ec7', style: 'beard' },
     { id: 'giuliano', x: 214, y: 99, hair: '#46302f', skin: '#eebe93', shirt: '#d9a448', style: 'fringe' }
   ];
   const destinations = { oficina: [218, corridor], adri: [66, 111], matias: [141, 111], giuliano: [214, 111],
-    deposito: [350, 108], fabrica: [64, 247], tiendas: [168, 247], marketing: [276, 248], caja: [382, 248] };
+    deposito: [350, 108], fabrica: [64, 247], tiendas: [168, 247], marketing: [276, 248], caja: [382, 248],
+    reuniones: [475, 270] };
   const player = { x: 218, y: corridor };
   let selected = 'oficina';
   let path = [];
@@ -28,6 +30,7 @@
   let drawnAt = 0;
   let frameId = 0;
   let workloads = {};
+  let inMeeting = false, meetingProgress = 0;
   const rect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
   const label = (text, x, y, color, size = 7) => {
     ctx.font = 'bold ' + size + 'px monospace';
@@ -37,7 +40,7 @@
   };
   const inside = (x, y, r) => x > r.x + 6 && x < r.x + r.w - 6 && y > r.y + 9 && y < r.y + r.h - 6;
   const roomAt = (x, y) => rooms.find(r => inside(x, y, r));
-  const walkwayAt = (x, y) => x > 18 && x < 421 && y >= 115 && y <= 179;
+  const walkwayAt = (x, y) => x > 18 && x < width - 10 && y >= 115 && y <= 179;
 
   function box(x, y, w = 15, h = 12) {
     rect(x, y + h - 1, w + 2, 3, '#2f3b3266');
@@ -155,9 +158,9 @@
     else if (phase < .57) truck(350, 138 - 19 * (phase - .47) / .10, -Math.PI / 2, '#74a88c');
     else if (phase < .67) truck(350, 118, -Math.PI / 2, '#74a88c');
     else if (phase < .76) truck(350, 118 + 20 * (phase - .67) / .09, -Math.PI / 2, '#74a88c');
-    else truck(350 + 116 * (phase - .76) / .24, 138, 0, '#74a88c');
+    else truck(350 + (width - 324) * (phase - .76) / .24, 138, 0, '#74a88c');
     const dispatch = motion.matches ? .53 : ((time + 6400) % 20400) / 20400;
-    truck(460 - 487 * dispatch, 162, Math.PI, '#cc9e57');
+    truck(width + 20 - (width + 47) * dispatch, 162, Math.PI, '#cc9e57');
   }
 
   function actor({ x, y, hair, skin, shirt, style }, frame, mascot = false) {
@@ -176,9 +179,10 @@
     rect(x - 3, y - 16 + bob, 1, 2, '#38433a');
     rect(x + 2, y - 16 + bob, 1, 2, '#38433a');
     if (style === 'bun') {
-      rect(x - 1, y - 25 + bob, 5, 3, hair);
+      rect(x - 1, y - 25 + bob, 5, 3, '#fcfff5');
       rect(x + 4, y - 18 + bob, 2, 6, hair);
-      rect(x - 5, y - 21 + bob, 8, 1, '#a4ada7');
+      rect(x - 6, y - 21 + bob, 9, 2, '#fcfff5');
+      rect(x - 5, y - 19 + bob, 3, 4, '#f7faf4');
     } else if (style === 'beard') {
       rect(x - 4, y - 12 + bob, 8, 2, hair);
     } else if (style === 'fringe') {
@@ -205,7 +209,7 @@
     for (let x = 4; x < width; x += 18) {
       rect(x, 151, 10, 2, '#bfc6a7');
     }
-    for (const x of [64, 168, 276, 382]) {
+    for (const x of [64, 168, 276, 382, 475]) {
       rect(x - 10, 163, 20, 8, '#c5c4a5');
       for (let p = x - 9; p < x + 10; p += 4) rect(p, 164, 2, 4, '#e8e1bd');
     }
@@ -255,6 +259,18 @@
     rect(402, 201, 2, 14, '#ead6a1');
     rect(397, 207, 12, 2, '#ead6a1');
     plant(409, 250);
+
+    rect(454, 216, 41, 22, '#775640');
+    rect(456, 217, 37, 16, '#bb915e');
+    for (const x of [457, 471, 485]) {
+      rect(x, 240, 8, 6, '#667d70');
+      rect(x, 209, 8, 5, '#667d70');
+    }
+    rect(451, 194, 39, 10, '#627e76');
+    rect(453, 196, 35, 6, '#e8efda');
+    rect(466, 223, 12, 5, '#f6ead2');
+    plant(501, 261);
+    for (const x of [453, 482, 503]) plant(x, 75 + x % 23);
   }
 
   const scenery = document.createElement('canvas');
@@ -265,6 +281,23 @@
   decorate();
   background.drawImage(canvas, 0, 0, width, height);
 
+  function staffSpot(member, index) {
+    const endX = 458 + index * 16;
+    const trail = [[member.x, member.y], [140, 111], [140, 151-index*2],
+      [475+index*2, 151-index*2], [475+index*2, 202], [endX, 204]];
+    const distances = trail.slice(1).map(([x,y], i) => Math.hypot(x-trail[i][0], y-trail[i][1]));
+    let remaining = meetingProgress * distances.reduce((sum,value) => sum+value,0);
+    for (const [i, distance] of distances.entries()) {
+      if (remaining <= distance) {
+        const [x,y] = trail[i], [nextX,nextY] = trail[i+1];
+        const t = remaining / distance;
+        return { ...member, x: x+(nextX-x)*t, y: y+(nextY-y)*t };
+      }
+      remaining -= distance;
+    }
+    return { ...member, x: endX, y: 204 };
+  }
+
   function draw(now = performance.now()) {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(scenery, 0, 0);
@@ -272,8 +305,10 @@
     const conveyor = motion.matches ? 5 : Math.floor(time / 118) % 18;
     for (let x = 24 + conveyor; x < 88; x += 18) tube(x, 212);
     deliveries(time);
-    for (const [i, member] of staff.entries()) {
-      const working = !motion.matches && Math.floor(time / 540 + i) % 4 === 0;
+    for (const [i, person] of staff.entries()) {
+      const member = staffSpot(person, i);
+      const walking = meetingProgress > 0 && meetingProgress < 1;
+      const working = !motion.matches && (walking ? Math.floor(time / 105 + i) % 2 === 0 : Math.floor(time / 540 + i) % 4 === 0);
       if (selected === member.id) {
         rect(member.x - 10, member.y + 4, 20, 2, '#356449');
         rect(member.x - 8, member.y + 6, 16, 1, '#f7e19f');
@@ -297,6 +332,7 @@
     started ||= now;
     const elapsed = Math.min(38, now - (last || now));
     last = now;
+    meetingProgress = Math.max(0, Math.min(1, meetingProgress + (inMeeting ? 1 : -1) * elapsed / 4400));
     const moving = path.length > 0;
     if (moving) {
       const [x, y] = path[0];
@@ -346,7 +382,7 @@
     const bounds = canvas.getBoundingClientRect();
     const x = Math.round((event.clientX - bounds.left) * width / bounds.width);
     const y = Math.round((event.clientY - bounds.top) * height / bounds.height);
-    const person = staff.find(row => Math.abs(row.x - x) < 14 && y >= row.y - 24 && y <= row.y + 3);
+    const person = staff.map(staffSpot).find(row => Math.abs(row.x - x) < 14 && y >= row.y - 24 && y <= row.y + 3);
     const room = roomAt(x, y);
     if (person || (room && room.id !== 'oficina')) {
       canvas.dispatchEvent(new CustomEvent('world:open', { detail: person?.id || room.id }));
@@ -371,11 +407,22 @@
     if (frameId) cancelAnimationFrame(frameId);
     frameId = 0;
     if (!motion.matches && !document.hidden) frameId = requestAnimationFrame(tick);
-    else draw();
+    else {
+      if (motion.matches) meetingProgress = inMeeting ? 1 : 0;
+      draw();
+    }
   }
 
   motion.addEventListener('change', start);
   document.addEventListener('visibilitychange', start);
-  window.PurWorldMap = { choose, setWorkloads(data) { workloads = data; draw(); } };
+  window.PurWorldMap = {
+    choose,
+    setWorkloads(data) { workloads = data; draw(); },
+    setMeeting(active) {
+      if (inMeeting === active) return;
+      inMeeting = active;
+      if (motion.matches) { meetingProgress = active ? 1 : 0; draw(); }
+    }
+  };
   start();
 })();

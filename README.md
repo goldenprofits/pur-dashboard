@@ -1,5 +1,7 @@
 # PÜR · Dashboard de métricas
 
+El mapa de puntos de venta de Mundo PÜR usa geometrías de provincias simplificadas de Georef (IGN), en coordenadas WGS84. [Datos GeoJSON de Georef](https://apis.datos.gob.ar/georef/api/provincias.geojson)
+
 Dashboard de ventas, Product Ads y resultado operativo, visible sin contraseña por pedido del usuario. `npm start` ejecuta `ml-server.js`. La página principal conserva el diseño original de Tienda Nube, Mercado Libre y Meta. El detalle de Mercado Libre y la revisión anual están en `/mercadolibre`. Cada canal informa su estado por separado; una conexión caída no oculta los demás.
 
 ## Operación

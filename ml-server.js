@@ -17,6 +17,7 @@ const { createFinanceOverview } = require('./lib/finance-overview');
 const { HISTORY_FILE } = require('./lib/finance-history');
 const { REGISTER_FILE, readRegister } = require('./lib/finance-register');
 const { stockReport } = require('./lib/finance-stock');
+const { readOffice, saveOffice } = require('./lib/world-office');
 const { TYPES: RECEIPT_TYPES, saveReceiptFile, readReceiptFile, listReceiptFiles } = require('./lib/finance-receipts');
 const legacyApp = require('./server');
 const app = express();
@@ -89,6 +90,20 @@ app.use((req,res,next) => {
 app.use('/api/tasks', tasks.router());
 app.get(['/tareas', '/tareas.html'], accessScreen('tasks.html'));
 app.get('/mundo', accessScreen('world.html'));
+app.get('/api/finance/world', (req, res) => res.json(readOffice()));
+for (const kind of ['accounts', 'meetings']) {
+  const route = '/api/finance/world/' + kind;
+  const save = (req, res) => {
+    const editing = req.method === 'PUT';
+    try {
+      res.status(editing ? 200 : 201).json(saveOffice(kind, req.params.id || req.body?.id, req.body, editing));
+    } catch (error) {
+      res.status(error.status || 422).json({ error: error.message });
+    }
+  };
+  app.post(route, save);
+  app.put(route + '/:id', save);
+}
 const fullStock = createFullStock(ml, () => process.env.ML_USER_ID);
 app.get('/api/full-stock', async (req, res) => res.json(await fullStock()));
 app.get('/api/finance-overview', async (req, res) => {

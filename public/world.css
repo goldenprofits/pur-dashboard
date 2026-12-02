@@ -71,7 +71,7 @@ button:focus-visible, a:focus-visible, h2:focus-visible, canvas:focus-visible { 
 .world-map-bar h2 { color: #fbf7dd; font: inherit; margin: 0; }
 .world-map-bar h2 span { color: var(--peach); margin-inline-end: 4px; }
 .world-scene { position: relative; background: #a7c591; }
-.world-scene-art { display: block; width: 100%; height: auto; aspect-ratio: 880 / 608; cursor: crosshair; image-rendering: pixelated; }
+.world-scene-art { display: block; width: 100%; height: auto; aspect-ratio: 1048 / 608; cursor: crosshair; image-rendering: pixelated; }
 .world-map-footer { border-bottom: 0; border-top: 1px solid var(--stroke); background: #e5e9d7; color: var(--muted); }
 .world-return { border: 0; background: transparent; padding: 5px 0; font: inherit; }
 .world-return:hover, .world-return[aria-pressed=true] { color: var(--mint); }
@@ -92,14 +92,16 @@ button:focus-visible, a:focus-visible, h2:focus-visible, canvas:focus-visible { 
   white-space: nowrap;
   z-index: 1;
 }
-.world-pin[data-open=adri] { --x: 15%; --y: 38%; --marker: #a3e7bb; }
-.world-pin[data-open=matias] { --x: 32%; --y: 38%; --marker: #a9d6ef; }
-.world-pin[data-open=giuliano] { --x: 49%; --y: 38%; --marker: #ffda86; }
-.world-pin[data-open=deposito] { --x: 80%; --y: 38%; --marker: #a3e7bb; }
-.world-pin[data-open=fabrica] { --x: 15%; --y: 91%; --marker: #b4dec5; }
-.world-pin[data-open=tiendas] { --x: 38%; --y: 91%; --marker: #f9bb8f; }
-.world-pin[data-open=marketing] { --x: 63%; --y: 91%; --marker: #dfbff1; }
-.world-pin[data-open=caja] { --x: 87%; --y: 91%; --marker: #f8e09c; }
+.world-pin[data-open=adri] { --x: 12.6%; --y: 38%; --marker: #a3e7bb; }
+.world-pin[data-open=matias] { --x: 27%; --y: 38%; --marker: #a9d6ef; }
+.world-pin[data-open=giuliano] { --x: 41%; --y: 38%; --marker: #ffda86; }
+.world-pin[data-open=deposito] { --x: 67%; --y: 38%; --marker: #a3e7bb; }
+.world-pin[data-open=fabrica] { --x: 12%; --y: 91%; --marker: #b4dec5; }
+.world-pin[data-open=tiendas] { --x: 32.2%; --y: 91%; --marker: #f9bb8f; }
+.world-pin[data-open=marketing] { --x: 52.8%; --y: 91%; --marker: #dfbff1; }
+.world-pin[data-open=caja] { --x: 73%; --y: 91%; --marker: #f8e09c; }
+.world-pin[data-open=reuniones] { --x: 90.6%; --y: 91%; --marker: #f1c989; }
+.world-pin[data-active=true] span { background: #f7d984; color: #203c2e; }
 .world-pin span {
   display: inline-flex;
   align-items: center;
@@ -147,6 +149,31 @@ button:focus-visible, a:focus-visible, h2:focus-visible, canvas:focus-visible { 
 .world-panel-body h3 { margin: 18px 0 8px; font-size: .88rem; font-weight: 750; }
 .world-list { display: grid; gap: 6px; list-style: none; padding: 0; margin: 0; }
 .world-list + .world-list { margin-top: 7px; }
+.world-list .world-row-with-action { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; }
+.world-list .world-row-with-action .world-action { width: auto; color: var(--mint); }
+.world-completed { margin-top: 14px; }
+.world-completed summary { font-size: .87rem; font-weight: 750; margin-bottom: 7px; cursor: pointer; }
+.world-control-field { display: grid; gap: 5px; margin-bottom: 10px; font-size: .9rem; font-weight: 700; }
+.world-control-field select, .world-geo select {
+  min-width: 0; width: 100%; padding: 7px; font: inherit; color: var(--ink); border: 1px solid var(--stroke);
+  border-radius: 6px; background: #fffdf5;
+}
+.world-geo { margin-bottom: 9px; border: 1px solid var(--stroke); border-radius: 9px; overflow: hidden; }
+.world-geo-controls { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 5px; align-items: center; padding: 7px; background: #edf0dc; }
+.world-geo-stage { position: relative; }
+.world-geo-stage canvas { display: block; width: 100%; height: auto; }
+.world-geo-markers { position: absolute; inset: 0; pointer-events: none; }
+.world-geo-marker {
+  pointer-events: auto; position: absolute; transform: translate(-50%,-50%); width: 29px; height: 29px; border-radius: 50%;
+  border: 2px solid #f9f8e8; background: #205847; box-shadow: 0 2px 5px #25493366; color: white;
+  font: 700 .8rem/1 var(--mono);
+}
+.world-geo-marker:hover { background: #153d31; }
+.world-store-card + .world-store-card { border-top: 1px solid var(--stroke); margin-top: 12px; padding-top: 12px; }
+.world-store-card > p { margin-bottom: 9px; }
+.world-meeting { border: 1px solid var(--stroke); border-radius: 8px; padding: 10px; margin-top: 9px; }
+.world-meeting-active { background: #e8efda; border-color: #6ca680; }
+.world-meeting .world-panel-actions { margin: 0; }
 .world-list a, .world-list button, .world-row {
   display: flex;
   align-items: center;
@@ -252,6 +279,10 @@ button:focus-visible, a:focus-visible, h2:focus-visible, canvas:focus-visible { 
   .world-refresh span { display: none; }
   .world-map-bar { min-height: 34px; padding: 5px 8px; font-size: .66rem; }
   .world-pin span { padding-inline: 5px; gap: 4px; min-height: 23px; }
+  .world-pin { width: clamp(40px, 15%, 66px); }
+  .world-pin[data-open=reuniones] { --x: 88.2%; }
+  .world-pin[data-open=reuniones] span { padding-inline: 3px; }
+  .world-pin[data-open=reuniones] span, .world-pin[data-open=marketing] span { font-size: .6rem; }
 }
 @media (prefers-reduced-motion: reduce) { .world-pin span { transition: none; } }
 .world-controls {

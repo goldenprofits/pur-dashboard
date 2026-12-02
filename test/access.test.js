@@ -42,7 +42,7 @@ after(async () => {
 });
 
 test('anonymous visitors can open both dashboards and load metrics without login', async () => {
-  for (const route of ['/', '/mercadolibre', '/mundo', '/world-map.js', '/world.js', '/world.css',
+  for (const route of ['/', '/mercadolibre', '/mundo', '/world-map.js', '/world.js', '/world.css', '/world-argentina.json',
     '/app.js', '/ml.js', '/dashboard-layout-state.js', '/dashboard-layout.js', '/dashboard-layout.css',
     '/vendor/sortable.min.js', '/manual-sales.js', '/manual-sales.css']) {
     const response = await fetch(base + route, { redirect: 'manual' });
@@ -326,6 +326,27 @@ test('Marketing goals survive edits from existing task clients', async () => {
   assert.equal(done.ads_done, 8);
 });
 
+test('manual cash accounts and the meeting agenda have independent versioned records', async () => {
+  const root = base + '/api/finance/world';
+  const account = { id: randomUUID(), name: 'Banco Francés', type: 'bank', currency: 'ARS', balance: 1234.56 };
+  const meeting = { id: randomUUID(), title: 'Reunión de prueba', start_local: '2026-12-02T09:30', duration: 45,
+    drive: 'https://drive.google.com/drive/folders/test' };
+  const send = (suffix, method, body) => fetch(root + suffix, {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  assert.equal((await send('/accounts', 'POST', account)).status, 201);
+  assert.equal((await send('/accounts', 'POST', account)).status, 201);
+  const path = '/accounts/' + account.id;
+  assert.equal((await send(path, 'PUT', { ...account, version: 0 })).status, 409);
+  assert.equal((await send(path, 'PUT', { ...account, balance: 1400, version: 1 })).status, 200);
+  assert.equal((await send('/meetings', 'POST', { ...meeting, drive: 'https://example.test/' })).status, 422);
+  assert.equal((await send('/meetings', 'POST', meeting)).status, 201);
+  const world = await (await fetch(root)).json();
+  assert.equal(world.accounts[0].balance_cents, 140000);
+  assert.equal(world.meetings[0].start_at, '2026-12-02T12:30:00.000Z');
+  assert.equal(world.meetings[0].end_at, '2026-12-02T13:15:00.000Z');
+});
+
 test('stock transfers, sales and collections keep inventory and financial movements consistent', async () => {
   const store = require('../lib/store');
   const { HISTORY_FILE, validateHistory } = require('../lib/finance-history');
@@ -384,6 +405,17 @@ test('stock transfers, sales and collections keep inventory and financial moveme
   assert.equal(counted.balances.find(row => row.location === 'origen' && row.lot === 'L01').units, 15);
   assert.equal(counted.balances.find(row => row.location === location).units, 3);
   assert.equal(counted.full_tally.units, 32);
+  const place = { kind:'location', type:'store', name:'Sucursal prueba', city:'Concordia', region:'Entre Ríos',
+    address:'Dirección de prueba', lat:-31.39, lon:-58.02, client:'Cliente prueba' };
+  assert.equal((await send({ ...place, lat: 58.02 })).status, 422);
+  const branch = await save(place);
+  await save({ kind:'count', product, location:branch, expected:0, units:33, lot:'' });
+  await save({ ...place, name:'Sucursal editada', locationId:branch, version:1 });
+  assert.equal((await send({ ...place, locationId:branch, version:1 })).status, 409);
+  const byLocation = (await (await fetch(path)).json()).logistics;
+  assert.equal(byLocation.locations.find(row => row.id === branch).name, 'Sucursal editada');
+  assert.equal(byLocation.balances.find(row => row.location === branch).units, 33);
+  assert.equal(byLocation.balances.find(row => row.location === 'origen').units, 15);
   await save({ kind: 'full-count', units: null, version: 1 });
   const manualSale = { id: randomUUID(), channel: 'wholesale', date: today, customer: 'Cliente prueba',
     items: [{ product: 'Pasta prueba', units: 3 }], revenue: 290 };

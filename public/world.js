@@ -9,6 +9,7 @@
   const tasksPath = '/api/tasks';
   const stockPath = '/api/finance-overview?period=month&cycle=all&view=stock';
   const clientsPath = '/api/manual-sales/wholesale-clients';
+  const officePath = '/api/finance/world';
   const drive = 'https://drive.google.com/drive/folders/1em7-6DXB1tjCWfI6Mg6J2wIvKyWvkUfa';
   const members = {
     adri: { name: 'Adri', symbol: 'A', aliases: ['adri', 'adriana', 'adrian'] },
@@ -24,7 +25,8 @@
     fabrica: { name: 'Fábrica', category: 'Pasta dental PÜR', symbol: '⚙', links: [['Abrir Stock y Logística', '/finanzas#stock']] },
     tiendas: { name: 'Tiendas', category: 'Ventas', symbol: '▤', links: [['Ver ventas', '/'], ['Ver mayoristas', '/finanzas#mayorista']] },
     marketing: { name: 'Marketing', category: 'Producción de contenido', symbol: '▶', links: [['Biblioteca de PÜR en Drive', drive], ['Abrir Tareas', '/tareas']] },
-    caja: { name: 'Caja', category: 'Finanzas', symbol: '$', links: [['Abrir Control financiero', '/finanzas#movimientos']] }
+    caja: { name: 'Caja', category: 'Finanzas', symbol: '$', links: [['Abrir Control financiero', '/finanzas#movimientos']] },
+    reuniones: { name: 'Sala de reuniones', category: 'Agenda del equipo', symbol: '◷', links: [] }
   };
   const timeZone = 'America/Argentina/Cordoba';
   const dayLabel = new Intl.DateTimeFormat('es-AR', { weekday: 'short', day: 'numeric', month: 'short', timeZone });
@@ -37,7 +39,8 @@
     ? (currency === 'USD' ? usd : ars).format(value) : '—';
   const sources = new Map();
   const priority = { high: 0, normal: 1, low: 2 };
-  let current = '';
+  const meetingDate = new Intl.DateTimeFormat('es-AR', { dateStyle: 'medium', timeStyle: 'short', timeZone });
+  let current = '', selectedLocation = 'origen', meetingActive = '', lastOffice;
 
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -53,7 +56,10 @@
       fetch(path, { signal: AbortSignal.timeout(16000) }).then(response => {
         if (!response.ok) throw new Error('Sin datos');
         return response.json();
-      }).then(value => { state.value = value; }).catch(() => {}).finally(() => {
+      }).then(value => {
+        state.value = value;
+        if (path === officePath) lastOffice = value;
+      }).catch(() => {}).finally(() => {
         state.pending = false;
         if (sources.get(path) === state) render();
       });
@@ -72,7 +78,7 @@
     return node;
   }
 
-  function row(target, label, value, { note, href, open, mark, action } = {}) {
+  function row(target, label, value, { note, href, open, mark, action, extra } = {}) {
     const item = element('li');
     const interactive = open || action;
     const line = element(href ? 'a' : interactive ? 'button' : 'div', null, href || interactive ? '' : 'world-row');
@@ -94,6 +100,10 @@
     line.append(main);
     if (value) line.append(element('strong', value, href ? 'world-arrow' : 'world-value'));
     item.append(line);
+    if (extra) {
+      item.classList.add('world-row-with-action');
+      item.append(extra);
+    }
     target.append(item);
   }
 
@@ -170,9 +180,7 @@
       try {
         const message = await save(event.submitter?.value === 'reset');
         editor.close();
-        const feedback = byId('worldFeedback');
-        feedback.textContent = message;
-        feedback.hidden = false;
+        showFeedback(message);
         render();
       } catch (failure) {
         error.textContent = failure.message;
@@ -184,6 +192,12 @@
     };
     editor.showModal();
     editorForm.querySelector('input,textarea,select')?.focus();
+  }
+
+  function showFeedback(message) {
+    const feedback = byId('worldFeedback');
+    feedback.textContent = message;
+    feedback.hidden = false;
   }
 
   function taskEditor(assignee = '', task = null, marketing = false) {
@@ -216,8 +230,8 @@
       });
   }
 
-  function taskList(tasks) {
-    const queue = list();
+  function taskList(tasks, parent = content) {
+    const queue = list(parent);
     const ordered = [...tasks].sort((a, b) => priority[a.priority] - priority[b.priority] ||
       (a.due || '9999').localeCompare(b.due || '9999') || a.title.localeCompare(b.title, 'es-AR'));
     for (const task of ordered) {
@@ -225,7 +239,21 @@
         task.priority === 'high' ? 'Prioridad alta' : '',
         task.ads_target ? task.ads_done + '/' + task.ads_target + ' anuncios' : ''
       ].filter(Boolean).join(' · ');
-      row(queue, task.title, 'Editar', { note, action: () => taskEditor('', task) });
+      const done = task.status === 'done';
+      const toggle = actionButton(done ? 'Reabrir' : '✓ Completar', async () => {
+        toggle.disabled = true;
+        try {
+          await write(tasksPath + '/' + encodeURIComponent(task.id), 'PUT', { ...task, status: done ? 'pending' : 'done' });
+          showFeedback(done ? 'Tarea reabierta.' : 'Tarea completada.');
+        } catch (error) {
+          showFeedback(error.message);
+        } finally {
+          sources.delete(tasksPath);
+          render();
+        }
+      });
+      toggle.setAttribute('aria-label', (done ? 'Reabrir ' : 'Completar ') + task.title);
+      row(queue, task.title, 'Editar', { note, action: () => taskEditor('', task), extra: toggle });
     }
   }
 
@@ -253,19 +281,71 @@
       return;
     }
     const pending = tasks.filter(task => forPerson(task, members[current]));
-    if (!pending.length) return paragraph('No tiene tareas abiertas.');
-    subtitle(plural(pending.length, 'tarea abierta', 'tareas abiertas'));
-    taskList(pending);
+    if (pending.length) {
+      subtitle(plural(pending.length, 'tarea abierta', 'tareas abiertas'));
+      taskList(pending);
+    } else paragraph('No tiene tareas abiertas.');
+    const finished = state.value.tasks.filter(task => task.status === 'done' && forPerson(task, members[current]));
+    if (finished.length) {
+      const details = element('details', '', 'world-completed');
+      details.append(element('summary', 'Completadas (' + finished.length + ')'));
+      taskList(finished, details);
+      content.append(details);
+    }
   }
 
   const stockUnits = (stock, product, location, lot = '') => stock.balances.find(balance =>
     balance.product === product && balance.location === location && balance.lot === lot)?.units ?? 0;
+  const locationTotal = (stock, site) => stock.balances.reduce((sum, item) => item.location === site ? sum + item.units : sum, 0);
+  const inventoryKnown = (stock, site) => (site === 'origen' && stock.source_available) ||
+    stock.balances.some(row => row.location === site) || stock.history.some(row => row.from === site || row.to === site);
+  const fullAddress = site => [site.address, site.city, site.region, site.country].filter(Boolean).join(' · ');
 
-  function stockEditor(stock, today, selected) {
+  function locationEditor(type, site = {}, clients = []) {
+    const isStore = type === 'store';
+    const name = field('Nombre', 'name', 'text', [], { required: true, maxLength: 120, value: site.name || '',
+      placeholder: isStore ? 'Ej. Maycon · sucursal' : 'Ej. Depósito Adri' });
+    const address = field('Dirección', 'address', 'text', [], { maxLength: 180, value: site.address || '' });
+    const city = field('Localidad', 'city', 'text', [], { maxLength: 100, value: site.city || '' });
+    const region = field('Provincia o región', 'region', 'text', [], { maxLength: 100, value: site.region || '' });
+    const country = field('País', 'country', 'text', [], { maxLength: 70, value: site.country || 'Argentina' });
+    const location = element('div', null, 'world-dialog-fields');
+    location.append(city.wrapper, region.wrapper);
+    const fields = [name.wrapper, address.wrapper, location];
+    const requestId = crypto.randomUUID();
+    const lat = field('Latitud', 'lat', 'text', [], { inputMode: 'decimal', maxLength: 20, value: site.lat ?? '', placeholder: '-34.56' });
+    const lon = field('Longitud', 'lon', 'text', [], { inputMode: 'decimal', maxLength: 20, value: site.lon ?? '', placeholder: '-58.45' });
+    if (isStore) {
+      const coordinates = element('div', null, 'world-dialog-fields');
+      coordinates.append(lat.wrapper, lon.wrapper);
+      const names = [...new Set([...clients.map(client => client.name), site.client].filter(Boolean))].sort((a,b) => a.localeCompare(b,'es'));
+      const client = field('Cliente mayorista', 'client', 'select',
+        [['', 'Sin asociar'], ...names.map(name => [name, name])], { value: site.client || '' });
+      fields.push(client.wrapper, coordinates, element('p', 'Con las dos coordenadas, la tienda aparece en el mapa.', 'world-dialog-note'));
+    } else fields.push(country.wrapper);
+    function coordinate(input) {
+      const value = input.value.trim().replace(',', '.');
+      if (!value) return null;
+      const result = Number(value);
+      if (!Number.isFinite(result)) throw new Error('Revisá la latitud y longitud.');
+      return result;
+    }
+    editDialog(site.id ? 'Editar ubicación' : isStore ? 'Nuevo punto de venta' : 'Nuevo depósito', fields, async () => {
+      const data = Object.fromEntries(new FormData(editorForm));
+      if (isStore) Object.assign(data, { country: 'Argentina', lat: coordinate(lat.control), lon: coordinate(lon.control) });
+      await write('/api/finance/stock', 'POST', { ...data, id: requestId, kind: 'location', type,
+        locationId: site.id, version: site.version ?? 0 });
+      if (!isStore) selectedLocation = site.id || requestId;
+      sources.delete(stockPath);
+      return isStore ? 'Punto de venta guardado.' : 'Depósito guardado.';
+    });
+  }
+
+  function stockEditor(stock, today, selected, site = selectedLocation) {
     const product = field('Producto', 'product', 'select', [...stock.products.map(row => [row.id, row.name]), ['', 'Nuevo producto']],
       { value: selected?.id || stock.products.find(row => /pasta|pür nano/i.test(row.name))?.id || stock.products[0]?.id || '' });
     const name = field('Nombre del producto', 'name', 'text', [], { maxLength: 120, value: !stock.products.length ? 'Pasta dental PÜR' : '' });
-    const location = field('Ubicación', 'location', 'select', stock.locations.map(row => [row.id, row.name]), { value: 'origen' });
+    const location = field('Ubicación', 'location', 'select', stock.locations.map(row => [row.id, row.name]), { value: site });
     const lot = field('Lote', 'lot', 'select');
     const units = field('Unidades contadas', 'units', 'number', [], { min: 0, max: 10000000, step: 1, required: true });
     const group = element('div', null, 'world-dialog-fields');
@@ -293,7 +373,7 @@
       await write('/api/finance/stock', 'POST', { ...data, id, date: today, kind: 'count',
         units: units.control.valueAsNumber, expected: stockUnits(stock, data.product, data.location, data.lot) });
       sources.delete(stockPath);
-      return 'Inventario del depósito actualizado.';
+      return 'Inventario de la ubicación actualizado.';
     });
   }
 
@@ -316,31 +396,45 @@
     const local = fetchData(stockPath);
     const full = fetchData('/api/full-stock');
     const stock = local.value?.logistics;
+    const sites = stock?.locations || [];
+    const site = sites.find(row => row.id === selectedLocation) || sites[0];
+    if (site) selectedLocation = site.id;
     const products = new Map();
     for (const balance of stock?.balances || []) {
-      if (balance.location === 'origen') products.set(balance.product, (products.get(balance.product) || 0) + balance.units);
+      if (balance.location === selectedLocation) products.set(balance.product, (products.get(balance.product) || 0) + balance.units);
     }
-    const total = stock && (stock.source_available || stock.balances.length || stock.history.length)
+    const total = site && inventoryKnown(stock, site.id)
       ? [...products.values()].reduce((sum, count) => sum + count, 0) : null;
     const pasta = total === null ? null : stock.products.reduce((sum, product) =>
       /pasta|dent[ií]frico|pür nano/i.test(product.name) ? sum + (products.get(product.id) ?? 0) : sum, 0);
     const tally = stock?.full_tally;
     const manual = Number.isFinite(tally?.units);
     const official = full.value?.pasta;
-    if (stock) actions(actionButton('Editar depósito', () => stockEditor(stock, local.value.today), true),
-      actionButton('Editar conteo Full', () => fullEditor(tally, official)));
-    metrics([['Pastas en depósito PÜR', quantity(pasta)], ['Pastas en Full' + (manual ? ' · manual' : ''),
-      quantity(manual ? tally.units : official)], ['Unidades en el depósito', quantity(total)],
+    actions(actionButton('Nuevo depósito', () => locationEditor('depot'), true));
+    if (site) {
+      const picker = field('Inventario por ubicación', 'stock_site', 'select',
+        sites.map(row => [row.id, row.name + (row.city ? ' · ' + row.city : '')]), { value: site.id });
+      picker.wrapper.className = 'world-control-field';
+      picker.control.addEventListener('change', () => { selectedLocation = picker.control.value; render(); });
+      content.append(picker.wrapper);
+      if (fullAddress(site)) paragraph(fullAddress(site));
+      actions(actionButton('Registrar conteo', () => stockEditor(stock, local.value.today, null, site.id), true),
+        actionButton('✎ Editar ubicación', () => locationEditor(site.type || 'depot', site,
+          fetchData(clientsPath).value?.clients || [])),
+        actionButton('Editar conteo Full', () => fullEditor(tally, official)));
+    }
+    metrics([['Pastas en esta ubicación', quantity(pasta)], ['Pastas en Full' + (manual ? ' · manual' : ''),
+      quantity(manual ? tally.units : official)], ['Unidades en esta ubicación', quantity(total)],
       ['Unidades en Full · Mercado Libre', quantity(full.value?.available)]]);
     if (!stock) paragraph(unavailable(local, 'stock y logística'));
     else {
       if (local.value.stale) paragraph('Stock según el último registro disponible.');
       const available = [...stock.products].sort((a, b) => (products.get(b.id) ?? 0) - (products.get(a.id) ?? 0));
       if (available.length) {
-        subtitle('Productos en depósito');
+        subtitle('Productos en esta ubicación');
         const productList = list();
         for (const product of available) row(productList, product.name, quantity(products.get(product.id) ?? 0),
-          { action: () => stockEditor(stock, local.value.today, product) });
+          { action: () => stockEditor(stock, local.value.today, product, site.id) });
       } else paragraph(total === null
         ? 'El depósito todavía no tiene existencias informadas.'
         : 'Sin productos con stock disponible en el depósito.');
@@ -351,7 +445,36 @@
     else if (full.value.pending) paragraph('Full tiene productos pendientes de confirmar.');
   }
 
-  function clientDetails(client) {
+  function storeDetails(stores, stock, today, clients) {
+    const dialog = byId('worldClient');
+    const body = byId('worldClientBody');
+    byId('worldClientTitle').textContent = stores.length === 1 ? stores[0].name : 'Locales cercanos';
+    body.replaceChildren();
+    for (const site of stores) {
+      const card = element('section', '', 'world-store-card');
+      if (stores.length > 1) card.append(element('h3', site.name));
+      card.append(element('p', fullAddress(site) || 'Dirección pendiente.', 'world-dialog-note'));
+      metrics([['Unidades en la tienda', inventoryKnown(stock, site.id) ? quantity(locationTotal(stock, site.id)) : 'Sin conteo']], card);
+      const bar = element('div', '', 'world-panel-actions');
+      bar.append(actionButton('✎ Editar dirección o coordenadas', () => {
+        dialog.close(); locationEditor('store', site, clients);
+      }), actionButton('Editar inventario', () => {
+        dialog.close(); stockEditor(stock, today, null, site.id);
+      }, true));
+      if (site.lat != null && site.lon != null) {
+        const mapLink = element('a', 'Cómo llegar', 'world-action');
+        mapLink.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(site.lat + ',' + site.lon);
+        mapLink.target = '_blank';
+        mapLink.rel = 'noopener noreferrer';
+        bar.append(mapLink);
+      }
+      card.append(bar);
+      body.append(card);
+    }
+    dialog.showModal();
+  }
+
+  function clientDetails(client, clients) {
     const dialog = byId('worldClient');
     const body = byId('worldClientBody');
     byId('worldClientTitle').textContent = client.name;
@@ -367,6 +490,9 @@
         row(sales, dateText(order.date) + '/' + order.date.slice(0, 4), money(order.revenue_cents / 100), { note: detail });
       }
     }
+    body.append(actionButton('Agregar punto de venta', () => {
+      dialog.close(); locationEditor('store', { name: client.name, client: client.name }, clients);
+    }, true));
     dialog.showModal();
   }
 
@@ -378,6 +504,27 @@
     const shop = fetchData('/api/dashboard?' + custom);
     const manual = fetchData('/api/manual-sales/summary?from=' + from + '&to=' + today);
     const history = fetchData(clientsPath);
+    const local = fetchData(stockPath);
+    const shapes = fetchData('/world-argentina.json');
+    const clients = history.value?.clients || [];
+    const stock = local.value?.logistics;
+    const stores = stock?.locations.filter(row => row.type === 'store') || [];
+    subtitle('Mapa de puntos de venta');
+    actions(actionButton('Agregar tienda', () => locationEditor('store', {}, clients), true));
+    if (Array.isArray(shapes.value)) {
+      window.PurArgentinaMap.mount(content, shapes.value, stores, group => storeDetails(group, stock, local.value.today, clients));
+    } else paragraph(unavailable(shapes, 'mapa de Argentina'));
+    if (stock) {
+      const points = stores.filter(site => site.lat != null && site.lon != null).length;
+      paragraph(stores.length ? plural(points, 'punto marcado', 'puntos marcados') +
+        (points < stores.length ? ' · ' + plural(stores.length - points, 'ubicación sin coordenadas', 'ubicaciones sin coordenadas') : '') :
+        'Agregá una tienda con su dirección y coordenadas.');
+      if (stores.length) {
+        const places = list();
+        for (const site of stores) row(places, site.name, 'Ver ficha', { note: fullAddress(site),
+          action: () => storeDetails([site], stock, local.value.today, clients) });
+      }
+    }
     subtitle('Ventas del mes');
     const channels = list();
     const data = [
@@ -392,14 +539,13 @@
       row(channels, name, money(summary?.revenue, currency), { note, href });
     }
     subtitle('Clientes mayoristas');
-    const clients = history.value?.clients;
-    if (!Array.isArray(clients)) return paragraph(unavailable(history, 'historial mayorista'));
+    if (!Array.isArray(history.value?.clients)) return paragraph(unavailable(history, 'historial mayorista'));
     if (!clients.length) return paragraph('Todavía no hay clientes mayoristas registrados.');
-    const stores = list();
+    const wholesalers = list();
     for (const client of clients) {
-      row(stores, client.name, plural(client.orders.length, 'venta', 'ventas'), {
+      row(wholesalers, client.name, plural(client.orders.length, 'venta', 'ventas'), {
         note: client.orders.length ? money(client.revenue_cents / 100) + ' · ' + plural(client.units, 'unidad', 'unidades') : '',
-        action: () => clientDetails(client)
+        action: () => clientDetails(client, clients)
       });
     }
   }
@@ -433,7 +579,47 @@
     actions(button);
   }
 
+  const accountTypes = { cash: 'Efectivo', bank: 'Banco', wallet: 'Billetera virtual' };
+  async function saveWorkspace(section, record, values, id) {
+    await write(officePath + '/' + section + (record.id ? '/' + encodeURIComponent(record.id) : ''),
+      record.id ? 'PUT' : 'POST', { ...values, id, version: record.version });
+    sources.delete(officePath);
+  }
+
+  function accountEditor(account = {}) {
+    const label = field('Nombre de caja o cuenta', 'name', 'text', [], {
+      required: true, maxLength: 120, value: account.name || '', placeholder: 'Caja, Banco Francés, Mercado Pago…'
+    });
+    const type = field('Tipo', 'type', 'select', Object.entries(accountTypes), { value: account.type || 'cash' });
+    const currency = field('Moneda', 'currency', 'select', [['ARS','ARS · pesos'],['USD','USD · dólares']], { value: account.currency || 'ARS' });
+    const balance = field('Saldo actual', 'balance', 'number', [], { required: true, step: .01, min: -1e10, max: 1e10,
+      value: account.balance_cents == null ? '' : account.balance_cents / 100 });
+    const choices = element('div', '', 'world-dialog-fields');
+    choices.append(type.wrapper, currency.wrapper);
+    const id = account.id || crypto.randomUUID();
+    editDialog(account.id ? 'Editar caja o cuenta' : 'Nueva caja o cuenta', [label.wrapper, choices, balance.wrapper], async () => {
+      await saveWorkspace('accounts', account, {
+        name: label.control.value, type: type.control.value, currency: currency.control.value, balance: balance.control.valueAsNumber
+      }, id);
+      return 'Saldo actualizado.';
+    });
+  }
+
   function treasury() {
+    const office = fetchData(officePath);
+    const accounts = (office.value || lastOffice)?.accounts;
+    subtitle('Saldos actualizados a mano');
+    actions(actionButton('Agregar caja o cuenta', () => accountEditor(), true));
+    if (accounts?.length) {
+      const currencies = [...new Set(accounts.map(row => row.currency))];
+      metrics(currencies.map(currency => ['Total disponible · ' + currency, money(accounts
+        .filter(row => row.currency === currency).reduce((sum,row) => sum + row.balance_cents, 0) / 100, currency)]));
+      const balances = list();
+      for (const account of accounts) row(balances, account.name, money(account.balance_cents / 100, account.currency), {
+        note: accountTypes[account.type] + ' · ' + account.currency + ' · ✎ Editar',
+        action: () => accountEditor(account)
+      });
+    } else paragraph(accounts ? 'Agregá las cajas, bancos y billeteras que quieran seguir.' : unavailable(office, 'saldos de caja'));
     const state = fetchData('/api/finance-overview?period=month&cycle=all');
     const report = state.value;
     if (!report) return paragraph(unavailable(state, 'finanzas'));
@@ -453,8 +639,66 @@
     for (const channel of channels.slice(0, 8)) row(ledger, channel.name, money(channel.amount));
   }
 
+  function meetingEditor(meeting = {}) {
+    const name = field('Nombre de la reunión', 'title', 'text', [], { required: true, maxLength: 120, value: meeting.title || '' });
+    const start = field('Fecha y hora (Argentina)', 'start_local', 'datetime-local', [], { required: true, value: meeting.start_local || '' });
+    const duration = field('Duración (minutos)', 'duration', 'number', [],
+      { required: true, value: meeting.duration || 45, min: 5, max: 720, step: 1 });
+    const driveLink = field('Enlace de Google Drive', 'drive', 'url', [], { maxLength: 1200, value: meeting.drive || '',
+      placeholder: 'https://drive.google.com/…' });
+    const id = meeting.id || crypto.randomUUID();
+    editDialog(meeting.id ? 'Editar reunión' : 'Agendar reunión', [name.wrapper, start.wrapper, duration.wrapper, driveLink.wrapper], async () => {
+      await saveWorkspace('meetings', meeting, {
+        title: name.control.value, start_local: start.control.value, duration: duration.control.valueAsNumber, drive: driveLink.control.value
+      }, id);
+      return 'Reunión agendada.';
+    });
+  }
+
+  function syncMeeting() {
+    const now = Date.now();
+    const active = (lastOffice?.meetings || []).find(row => Date.parse(row.start_at) <= now && now < Date.parse(row.end_at));
+    const id = active?.id || '';
+    const changed = meetingActive !== id;
+    meetingActive = id;
+    window.PurWorldMap?.setMeeting(Boolean(id));
+    document.querySelector('.world-pin[data-open=reuniones]').dataset.active = String(Boolean(id));
+    return changed;
+  }
+
+  function meetings() {
+    const state = fetchData(officePath);
+    actions(actionButton('Agendar reunión', () => meetingEditor(), true));
+    const agenda = (state.value || lastOffice)?.meetings;
+    if (!agenda) return paragraph(unavailable(state, 'agenda'));
+    const upcoming = agenda.filter(item => Date.parse(item.end_at) > Date.now())
+      .sort((a,b) => a.start_at.localeCompare(b.start_at));
+    if (!upcoming.length) return paragraph('No hay reuniones agendadas.');
+    for (const meeting of upcoming) {
+      const card = element('article', '', 'world-meeting');
+      const active = meeting.id === meetingActive;
+      if (active) card.classList.add('world-meeting-active');
+      card.append(element('strong', meeting.title),
+        element('p', (active ? 'En reunión · ' : '') + meetingDate.format(new Date(meeting.start_at)) +
+          ' · ' + meeting.duration + ' min', 'world-dialog-note'));
+      const buttons = element('div', '', 'world-panel-actions');
+      if (meeting.drive) {
+        const link = element('a', 'Abrir Drive de la reunión', 'world-action world-primary');
+        link.href = meeting.drive;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        buttons.append(link);
+      }
+      buttons.append(actionButton('✎ Editar reunión', () => meetingEditor(meeting)));
+      card.append(buttons);
+      content.append(card);
+    }
+  }
+
   function render() {
     if (!current) return;
+    fetchData(officePath);
+    syncMeeting();
     const focused = content.contains(document.activeElement) && document.activeElement;
     const focusHref = focused?.getAttribute?.('href');
     const focusZone = focused?.dataset?.open;
@@ -464,6 +708,7 @@
     else if (current === 'marketing') marketing();
     else if (current === 'fabrica') factory();
     else if (current === 'caja') treasury();
+    else if (current === 'reuniones') meetings();
     else office();
     if (focusHref || focusZone) {
       [...content.querySelectorAll('a, button')].find(node => focusHref
@@ -515,6 +760,10 @@
     if (event.persisted) { sources.clear(); render(); }
   });
   window.addEventListener('hashchange', () => choose(location.hash.slice(1)));
+  setInterval(() => { if (syncMeeting() && current === 'reuniones') render(); }, 1000);
+  setInterval(() => {
+    if (!document.hidden) { sources.delete(officePath); fetchData(officePath); }
+  }, 45000);
   const today = new Date();
   byId('worldDate').dateTime = iso.format(today);
   byId('worldDate').textContent = dayLabel.format(today);
