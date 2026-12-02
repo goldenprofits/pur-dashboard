@@ -364,10 +364,25 @@ test('imports retain the history of logistics stages and reject stale edits', as
   assert.equal((await send(path, 'PUT', { ...entry, stage: 'transit', version: 0 })).status, 409);
   assert.equal((await send(path, 'PUT', { ...entry, eta: '2026-02-31', version: 1 })).status, 422);
   assert.equal((await send(path, 'PUT', { ...entry, stage: 'transit', eta: '2027-01-12', version: 1 })).status, 200);
-  assert.equal((await send(path, 'PUT', { ...entry, stage: 'transit', eta: '2027-01-13', version: 2 })).status, 200);
+  assert.equal((await send(path, 'PUT', { eta: '2027-01-13', customs_ref: 'Aduana prueba', cartons: 8,
+    gross_kg: 12.5, volume_m3: 0.85, version: 2 })).status, 200);
   const saved = (await (await fetch(root)).json()).imports[0];
   assert.equal(saved.eta, '2027-01-13');
+  assert.equal(saved.title, entry.title);
+  assert.equal(saved.quantity, 500);
+  assert.equal(saved.volume_m3, 0.85);
+  assert.equal(saved.customs_ref, 'Aduana prueba');
   assert.deepEqual(saved.timeline.map(event => event.stage), ['manufacturing','transit']);
+  assert.equal((await send(path, 'PUT', { arrived_on: '2001-01-01', shipped_on: '2002-01-01', version: 3 })).status, 422);
+  const arrived = await send(path, 'PUT', { arrived_on: '2002-01-01', shipped_on: '2001-01-01', version: 3 });
+  assert.equal(arrived.status, 200);
+  assert.equal((await arrived.json()).arrived_on, '2002-01-01');
+  const draft = { ...entry, id: randomUUID(), title: 'Cepillo por pedir', stage: 'draft' };
+  assert.equal((await send('/imports', 'POST', draft)).status, 201);
+  const provider = { id: randomUUID(), name: 'Despachante de prueba', category: 'broker', note: 'Alcance de prueba' };
+  assert.equal((await send('/providers', 'POST', provider)).status, 201);
+  assert.equal((await send('/providers', 'POST', { ...provider, id: randomUUID() })).status, 422);
+  assert.equal((await send('/providers/' + provider.id, 'PUT', { ...provider, note: 'Actualizado', version: 1 })).status, 200);
 });
 
 test('orders keep exact payments, provider budgets, milestones and protected documents together', async () => {
@@ -421,11 +436,19 @@ test('orders keep exact payments, provider budgets, milestones and protected doc
   assert.equal((await upload(true, 'Not a PDF')).status, 422);
   assert.equal((await upload(true)).status, 201);
   assert.equal((await upload(true)).status, 201);
+  const packingUrl = root + path + '/documents/' + randomUUID();
+  const excelMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const mockArchive = Buffer.concat([Buffer.from([80, 75, 3, 4]), Buffer.from('[Content_Types].xml xl/workbook.xml')]);
+  const packingList = await fetch(packingUrl, { method: 'PUT', headers: { Cookie: cookie, 'Content-Type': excelMime,
+    'X-Document-Kind': 'packing_list', 'X-File-Name': 'packing.xlsx' }, body: mockArchive });
+  assert.equal(packingList.status, 201);
+  assert.equal((await packingList.json()).category, 'packing_list');
+  assert.equal((await fetch(packingUrl, { headers: { Cookie: cookie } })).headers.get('content-type'), excelMime);
   const publicEdit = await send(path, 'PUT', { ...order, stage: 'transit', shipped_on: today, version: 1 });
   assert.equal(publicEdit.status, 200);
   assert.deepEqual((await publicEdit.json()).documents, []);
   const state = (await (await fetch(root, { headers: { Cookie: cookie } })).json()).imports.find(row => row.id === order.id);
-  assert.equal(state.documents.length, 1);
+  assert.equal(state.documents.length, 2);
   assert.equal(state.documents[0].payment, payment.id);
   assert.equal(state.documents[0].name, 'Anticipo PÜR.pdf');
   assert.equal(state.payments.length, 1);

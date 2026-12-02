@@ -152,6 +152,10 @@ button:focus-visible, a:focus-visible, h2:focus-visible, canvas:focus-visible { 
 .world-panel-body > :last-child { margin-bottom: 0; }
 .world-panel-body p { margin: 0 0 13px; color: var(--muted); }
 .world-panel-body h3 { margin: 18px 0 8px; font-size: .88rem; font-weight: 750; }
+.world-order-group { padding: 6px 9px 8px; border: 1px solid var(--stroke); border-radius: 8px; margin-bottom: 7px; }
+.world-order-group h3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0; }
+.world-order-group h3 span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.world-order-group .world-list { margin-top: 7px; }
 .world-list { display: grid; gap: 6px; list-style: none; padding: 0; margin: 0; }
 .world-list + .world-list { margin-top: 7px; }
 .world-list .world-row-with-action { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; }

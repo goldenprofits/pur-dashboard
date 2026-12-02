@@ -21,8 +21,8 @@
     ...Object.fromEntries(Object.entries(members).map(([key, person]) => [key, {
       ...person, category: 'Oficina', links: [['Abrir Tareas', '/tareas']]
     }])),
-    deposito: { name: 'Depósito', category: 'Inventario', symbol: '▦', links: [['Abrir Stock y Logística', '/finanzas#stock']] },
-    fabrica: { name: 'Fábrica', category: 'Pasta dental PÜR', symbol: '⚙', links: [['Abrir Stock y Logística', '/finanzas#stock']] },
+    deposito: { name: 'Depósito', category: 'Inventario en Argentina', symbol: '▦', links: [['Abrir Stock y Logística', '/finanzas#stock']] },
+    fabrica: { name: 'Fábrica', category: 'Producción en China', symbol: '⚙', links: [] },
     tiendas: { name: 'Tiendas', category: 'Ventas', symbol: '▤', links: [['Ver ventas', '/'], ['Ver mayoristas', '/finanzas#mayorista']] },
     marketing: { name: 'Marketing', category: 'Producción de contenido', symbol: '▶', links: [['Biblioteca de PÜR en Drive', drive], ['Abrir Tareas', '/tareas']] },
     caja: { name: 'Caja', category: 'Finanzas', symbol: '$', links: [['Abrir Control financiero', '/finanzas#movimientos']] },
@@ -41,7 +41,7 @@
   const sources = new Map();
   const priority = { high: 0, normal: 1, low: 2 };
   const meetingDate = new Intl.DateTimeFormat('es-AR', { dateStyle: 'medium', timeStyle: 'short', timeZone });
-  let current = '', selectedLocation = 'origen', meetingActive = '', lastOffice, importFilter = 'active';
+  let current = '', selectedLocation = 'origen', meetingActive = '', lastOffice, importFilter = 'all';
 
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -303,6 +303,8 @@
   const inventoryKnown = (stock, site) => (site === 'origen' && stock.source_available) ||
     stock.balances.some(row => row.location === site) || stock.history.some(row => row.from === site || row.to === site);
   const fullAddress = site => [site.address, site.city, site.region, site.country].filter(Boolean).join(' · ');
+  const domesticLocation = site => !/\bchina\b/i.test(site.name) &&
+    (!site.country || ['argentina', 'republica argentina', 'ar'].includes(normalized(site.country)));
 
   function locationEditor(type, site = {}, clients = []) {
     const isStore = type === 'store';
@@ -311,7 +313,6 @@
     const address = field('Dirección', 'address', 'text', [], { maxLength: 180, value: site.address || '' });
     const city = field('Localidad', 'city', 'text', [], { maxLength: 100, value: site.city || '' });
     const region = field('Provincia o región', 'region', 'text', [], { maxLength: 100, value: site.region || '' });
-    const country = field('País', 'country', 'text', [], { maxLength: 70, value: site.country || 'Argentina' });
     const location = element('div', null, 'world-dialog-fields');
     location.append(city.wrapper, region.wrapper);
     const fields = [name.wrapper, address.wrapper, location];
@@ -325,7 +326,7 @@
       const client = field('Cliente mayorista', 'client', 'select',
         [['', 'Sin asociar'], ...names.map(name => [name, name])], { value: site.client || '' });
       fields.push(client.wrapper, coordinates, element('p', 'Con las dos coordenadas, la tienda aparece en el mapa.', 'world-dialog-note'));
-    } else fields.push(country.wrapper);
+    }
     function coordinate(input) {
       const value = input.value.trim().replace(',', '.');
       if (!value) return null;
@@ -334,8 +335,9 @@
       return result;
     }
     editDialog(site.id ? 'Editar ubicación' : isStore ? 'Nuevo punto de venta' : 'Nuevo depósito', fields, async () => {
-      const data = Object.fromEntries(new FormData(editorForm));
-      if (isStore) Object.assign(data, { country: 'Argentina', lat: coordinate(lat.control), lon: coordinate(lon.control) });
+      const data = { ...Object.fromEntries(new FormData(editorForm)), country: 'Argentina' };
+      if (!domesticLocation(data)) throw new Error('Cargá una ubicación de Argentina.');
+      if (isStore) Object.assign(data, { lat: coordinate(lat.control), lon: coordinate(lon.control) });
       await write('/api/finance/stock', 'POST', { ...data, id: requestId, kind: 'location', type,
         locationId: site.id, version: site.version ?? 0 });
       if (!isStore) selectedLocation = site.id || requestId;
@@ -349,7 +351,7 @@
       { value: selected?.id || stock.products.find(row => /pasta|pür nano/i.test(row.name))?.id || stock.products[0]?.id || '' });
     const name = field('Nombre del producto', 'name', 'text', [], { maxLength: 120, value: !stock.products.length ? 'Pasta dental PÜR' : '' });
     const location = field('Ubicación', 'location', 'select',
-      stock.locations.filter(row => !row.archived_at).map(row => [row.id, row.name]), { value: site });
+      stock.locations.filter(row => !row.archived_at && domesticLocation(row)).map(row => [row.id, row.name]), { value: site });
     const lot = field('Lote', 'lot', 'select');
     const units = field('Unidades contadas', 'units', 'number', [], { min: 0, max: 10000000, step: 1, required: true });
     const group = element('div', null, 'world-dialog-fields');
@@ -410,11 +412,31 @@
     }, { saveLabel: archive ? 'Retirar depósito' : 'Reactivar depósito' });
   }
 
+  function catalogEditor(product = {}) {
+    const name = field('Nombre del producto', 'name', 'text', [], { required: true, maxLength: 120, value: product.name || '' });
+    const pack = field('Unidades por caja', 'pack', 'number', [], { required: true, min: 1, max: 10000000, step: 1,
+      value: product.pack || 1 });
+    const minimum = field('Stock mínimo', 'minimum', 'number', [], { required: true, min: 0, max: 10000000, step: 1,
+      value: product.minimum ?? 0 });
+    const priceFields = [['Costo unitario en ARS', 'cost'], ['Precio de lista en ARS', 'price']].map(([label, key]) =>
+      field(label, key, 'number', [], { min: 0, max: 1000000000, step: 0.01, value: product[key] ?? '' }));
+    const id = crypto.randomUUID();
+    editDialog(product.id ? 'Editar producto del catálogo' : 'Nuevo producto del catálogo', [name.wrapper,
+      formSection('Inventario y precios', pack, minimum, ...priceFields)], async () => {
+      await write('/api/finance/stock', 'POST', { id, kind: 'product', productId: product.id, name: name.control.value,
+        pack: pack.control.valueAsNumber, minimum: minimum.control.valueAsNumber,
+        ...Object.fromEntries(priceFields.map(({ control }) => [control.name, control.value === '' ? null : control.valueAsNumber])) });
+      sources.delete(stockPath);
+      return 'Producto del catálogo guardado.';
+    });
+  }
+
   function depot() {
     const local = fetchData(stockPath);
     const full = fetchData('/api/full-stock');
     const stock = local.value?.logistics;
-    const sites = (stock?.locations || []).filter(row => !row.archived_at);
+    const localLocations = (stock?.locations || []).filter(domesticLocation);
+    const sites = localLocations.filter(row => !row.archived_at);
     const site = sites.find(row => row.id === selectedLocation) || sites[0];
     if (site) selectedLocation = site.id;
     const products = new Map();
@@ -452,7 +474,7 @@
     if (!stock) paragraph(unavailable(local, 'stock y logística'));
     else {
       if (local.value.stale) paragraph('Stock según el último registro disponible.');
-      const available = [...stock.products].sort((a, b) => (products.get(b.id) ?? 0) - (products.get(a.id) ?? 0));
+      const available = stock.products.filter(row => products.has(row.id)).sort((a, b) => products.get(b.id) - products.get(a.id));
       if (site && available.length) {
         subtitle('Productos en esta ubicación');
         const productList = list();
@@ -461,12 +483,20 @@
       } else paragraph(total === null
         ? 'El depósito todavía no tiene existencias informadas.'
         : 'Sin productos con stock disponible en el depósito.');
+      subtitle('Catálogo de productos');
+      actions(actionButton('Nuevo producto', () => catalogEditor()));
+      if (stock.products.length) {
+        const catalog = list();
+        for (const item of [...stock.products].sort((a,b) => a.name.localeCompare(b.name, 'es'))) {
+          row(catalog, item.name, 'Editar', { note: item.pack ? quantity(item.pack) + ' u. por caja' : '', action: () => catalogEditor(item) });
+        }
+      }
     }
     if (full.pending || !full.value || full.value.error) paragraph(unavailable(full, 'Mercado Libre Full'));
     else if (manual) paragraph('Mercado Libre informa ' + quantity(official) + ' pastas en Full. Conteo manual del ' + dateText(tally.date) + '.');
     else if (full.value.alert) paragraph('Full necesita reposición de pasta dental.');
     else if (full.value.pending) paragraph('Full tiene productos pendientes de confirmar.');
-    const archived = (stock?.locations || []).filter(row => row.archived_at);
+    const archived = localLocations.filter(row => row.archived_at);
     if (archived.length) {
       subtitle('Depósitos retirados');
       const retired = list();
@@ -537,7 +567,7 @@
     const shapes = fetchData('/world-argentina.json');
     const clients = history.value?.clients || [];
     const stock = local.value?.logistics;
-    const stores = stock?.locations.filter(row => row.type === 'store') || [];
+    const stores = stock?.locations.filter(row => row.type === 'store' && domesticLocation(row)) || [];
     subtitle('Mapa de puntos de venta');
     actions(actionButton('Agregar tienda', () => locationEditor('store', {}, clients), true));
     if (Array.isArray(shapes.value)) {
@@ -593,31 +623,14 @@
   }
 
   function factory() {
-    const local = fetchData(stockPath);
-    const stock = local.value?.logistics;
-    const pasta = stock && stock.products.filter(product => /pasta|dent[ií]frico|pür nano/i.test(product.name));
     const office = fetchData(officePath);
     const workspace = office.value || lastOffice;
-    if (workspace) {
-      const producing = workspace.imports.filter(order => ['ordered', 'manufacturing', 'made'].includes(order.stage));
-      subtitle('Pedidos de fábrica');
-      if (producing.length) {
-        const queue = list();
-        for (const order of producing) importListRow(queue, order, iso.format(new Date()));
-      } else paragraph('No hay pedidos pendientes de fabricación o embarque.');
-      quoteBoard(workspace, ['factory'], 'Presupuestos de fábrica');
-    } else paragraph(unavailable(office, 'pedidos y presupuestos'));
-    subtitle('Existencias');
-    if (!pasta) paragraph(unavailable(local, 'inventario de fábrica'));
-    else if (pasta.length) {
-      const products = list();
-      for (const item of pasta) {
-        const units = stock.balances.reduce((sum, row) => row.product === item.id && row.location === 'origen' ? sum + row.units : sum, 0);
-        row(products, item.name, quantity(units), { note: 'Unidades en depósito', action: () => stockEditor(stock, local.value.today, item) });
-      }
-    } else paragraph('Cargá el inventario de pasta dental para ver stock en la fábrica.');
-    actions(actionButton('Ir al depósito', () => choose('deposito', true), true),
-      actionButton('Ver pedidos de China', () => choose('importaciones', true)));
+    actions(actionButton('Nuevo pedido a China', () => importEditor({}, 'factory'), true));
+    if (!workspace) return paragraph(unavailable(office, 'pedidos y cotizaciones'));
+    const orders = workspace.imports.filter(order => /\bchina\b/i.test(order.origin));
+    stageGroups(orders, factoryStages, 'factory');
+    quoteBoard(workspace, ['factory'], 'Productos cotizados');
+    providerDirectory(workspace, ['factory'], 'Proveedores de fábrica');
   }
 
   const accountTypes = { cash: 'Efectivo', bank: 'Banco', wallet: 'Billetera virtual' };
@@ -627,7 +640,7 @@
     sources.delete(officePath);
   }
 
-  async function reopenWorkspaceRecord(section, id) {
+  async function reopenWorkspaceRecord(section, id, scope) {
     try {
       const response = await fetch(officePath, { signal: AbortSignal.timeout(12000) });
       if (!response.ok) throw new Error();
@@ -636,7 +649,7 @@
       const record = lastOffice[section].find(row => row.id === id);
       if (!record) throw new Error();
       render();
-      if (section === 'imports') importDetails(record);
+      if (section === 'imports') importDetails(record, scope);
       else quoteDetails(record);
     } catch {
       showFeedback('El cambio quedó guardado. Actualizá Mundo PÜR para volver a abrir el registro.');
@@ -644,9 +657,16 @@
   }
 
   const importStage = {
-    ordered: 'Pedido realizado', manufacturing: 'En fabricación', made: 'Fabricación terminada',
-    ready: 'Listo para embarcar', transit: 'En tránsito', customs: 'En aduana', received: 'Recibido'
+    draft: 'Por pedir', ordered: 'Pedido realizado', manufacturing: 'En fabricación', made: 'Fabricación terminada',
+    ready: 'Listo para embarcar', transit: 'En camino', customs: 'En aduana', received: 'Recibido'
   };
+  const factoryStages = [
+    ['Por pedir', ['draft']], ['Pedidos realizados', ['ordered']], ['En fabricación', ['manufacturing']],
+    ['Fabricación terminada', ['made', 'ready']], ['En camino', ['transit', 'customs']]
+  ];
+  const logisticsStages = [
+    ['Listos para embarcar', ['ready']], ['En camino', ['transit']], ['En aduana', ['customs']], ['Recibidos', ['received']]
+  ];
   const freightMode = { sea: 'Marítimo', air: 'Aéreo', courier: 'Courier', road: 'Terrestre' };
   const calendarLabel = date => date ? dateText(date) + '/' + date.slice(0, 4) : '—';
   const etaLabel = date => date ? calendarLabel(date) : 'Sin fecha estimada';
@@ -655,7 +675,13 @@
   const dateFields = [
     ['Inicio de producción', 'production_started'], ['Fin de producción', 'production_finished'],
     ['Salida estimada', 'departure_eta'], ['Salida real', 'shipped_on'],
-    ['Llegada estimada', 'eta'], ['Recepción real', 'received_on']
+    ['Llegada estimada', 'eta'], ['Llegada real a destino', 'arrived_on'], ['Recepción de mercadería', 'received_on']
+  ];
+  const logisticsFields = [
+    ['Incoterm', 'incoterm'], ['BL, AWB o guía', 'transport_ref'], ['Referencia de aduana', 'customs_ref'],
+    ['Posición arancelaria', 'hs_code'], ['Puerto o aeropuerto de salida', 'loading_port'],
+    ['Puerto o aeropuerto de llegada', 'arrival_port'], ['Bultos', 'cartons', 1],
+    ['Peso bruto (kg)', 'gross_kg', 'any'], ['Volumen (m³)', 'volume_m3', 'any']
   ];
   const costNumber = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 6 });
   const cost = (micros, currency) => costNumber.format(micros / 1e6) + ' ' + currency;
@@ -680,7 +706,7 @@
     const overdue = tasks.filter(task => task.due && task.due < today).length;
     const ads = tasks.filter(task => task.area === 'marketing')
       .reduce((sum, task) => sum + (task.ads_target ?? 0) - (task.ads_done ?? 0), 0);
-    const orders = (lastOffice?.imports || []).filter(item => item.stage !== 'received');
+    const orders = (lastOffice?.imports || []).filter(item => ['ready', 'transit', 'customs'].includes(item.stage));
     const meeting = (lastOffice?.meetings || []).filter(item => Date.parse(item.end_at) > Date.now())
       .sort((a, b) => a.start_at.localeCompare(b.start_at))[0];
     subtitle('Por atender');
@@ -688,7 +714,7 @@
     if (overdue) row(alerts, plural(overdue, 'tarea vencida', 'tareas vencidas'), 'Ver', { href: '/tareas' });
     if (ads) row(alerts, plural(ads, 'anuncio por hacer', 'anuncios por hacer'), 'Ver', { open: 'marketing' });
     if (orders.length) {
-      const delayed = orders.filter(item => item.eta && item.eta < today).length;
+      const delayed = orders.filter(item => !item.arrived_on && item.eta && item.eta < today).length;
       const transit = orders.filter(item => ['transit','customs'].includes(item.stage)).length;
       row(alerts, plural(orders.length, 'importación abierta', 'importaciones abiertas'), 'Ver', {
         open: 'importaciones', note: [transit ? transit + ' en viaje o aduana' : '',
@@ -703,42 +729,74 @@
     }
   }
 
-  function importEditor(order = {}) {
+  function providerSuggestions(control, category, id) {
+    const options = element('datalist');
+    options.id = id;
+    control.setAttribute('list', id);
+    const names = [...(lastOffice?.providers || []).filter(row => row.category === category).map(row => row.name),
+      ...(lastOffice?.quotes || []).filter(row => row.category === category).map(row => row.supplier)];
+    options.append(...[...new Set(names)].sort((a,b) => a.localeCompare(b, 'es')).map(name => new Option(name)));
+    return options;
+  }
+
+  function workspaceScope() {
+    return current === 'fabrica' ? 'factory' : 'logistics';
+  }
+
+  function importEditor(order = {}, scope = workspaceScope()) {
+    const factoryOrder = scope === 'factory';
     const titleField = field('Pedido o producto', 'title', 'text', [], { required: true, maxLength: 120, value: order.title || '' });
     const origin = field('Origen', 'origin', 'text', [], { required: true, maxLength: 100, value: order.origin || 'China' });
     const destination = field('Destino', 'destination', 'text', [], { required: true, maxLength: 100, value: order.destination || 'Argentina' });
     const supplier = field('Proveedor de fábrica', 'supplier', 'text', [], { maxLength: 120, value: order.supplier || '' });
     const broker = field('Despachante', 'broker', 'text', [], { maxLength: 120, value: order.broker || '' });
     const forwarder = field('Forwarder', 'forwarder', 'text', [], { maxLength: 120, value: order.forwarder || '' });
-    const providers = lastOffice?.quotes || [];
-    const suggestions = [[supplier.control, 'factory'], [broker.control, 'broker'], [forwarder.control, 'forwarder']].map(([control, type]) => {
-      const options = element('datalist');
-      options.id = 'worldProvider-' + type;
-      control.setAttribute('list', options.id);
-      const names = [...new Set(providers.filter(row => row.category === type).map(row => row.supplier))].sort((a,b) => a.localeCompare(b, 'es'));
-      options.append(...names.map(name => new Option(name)));
-      return options;
-    });
-    const amount = field('Unidades', 'quantity', 'number', [], { min: 1, max: 100000000, step: 1, value: order.quantity ?? '' });
-    const stage = field('Estado', 'stage', 'select', Object.entries(importStage), { value: order.stage || 'ordered' });
+    const amount = field('Unidades del pedido', 'quantity', 'number', [], { min: 1, max: 100000000, step: 1, value: order.quantity ?? '' });
+    const stages = factoryOrder ? Object.entries(importStage) : Object.entries(importStage)
+      .filter(([stage]) => stage === order.stage || logisticsStages.some(([, keys]) => keys.includes(stage)));
+    const stage = field('Estado', 'stage', 'select', stages, { value: order.stage || (factoryOrder ? 'draft' : 'ready') });
     const mode = field('Medio de envío', 'mode', 'select', [['', 'Por definir'], ...Object.entries(freightMode)], { value: order.mode || '' });
-    const tracking = field('Referencia de envío', 'tracking', 'text', [], { maxLength: 140, value: order.tracking || '' });
-    const note = field('Próximo paso o nota', 'note', 'textarea', [], { rows: 3, maxLength: 600, value: order.note || '' });
-    const dates = dateFields.map(([label, key]) => field(label, key, 'date', [], {
+    const tracking = field('Referencia de seguimiento', 'tracking', 'text', [], { maxLength: 140, value: order.tracking || '' });
+    const ref = field('Referencia del pedido', 'order_ref', 'text', [], { maxLength: 140, value: order.order_ref || '' });
+    const noteKey = factoryOrder ? 'note' : 'logistics_note';
+    const note = field(factoryOrder ? 'Nota de fabricación' : 'Nota para logística o aduana', noteKey, 'textarea', [],
+      { rows: 3, maxLength: 600, value: order[noteKey] || '' });
+    const dates = (factoryOrder ? dateFields.slice(0, 2) : dateFields.slice(2)).map(([label, key]) => field(label, key, 'date', [], {
       value: order[key] || '', ...(['departure_eta', 'eta'].includes(key) ? {} : { max: iso.format(new Date()) })
     }));
+    const freight = logisticsFields.map(([label, key, step]) => field(label, key, step ? 'number' : 'text', [], {
+      value: order[key] ?? '', ...(step ? { step, min: step === 1 ? 1 : 0.000001, max: 100000000 } : { maxLength: 140 })
+    }));
+    const fields = factoryOrder ? [
+      formSection('Pedido de fábrica', stage, amount, ref, supplier),
+      providerSuggestions(supplier.control, 'factory', 'worldFactoryProviders'),
+      formSection('Fechas de producción', ...dates)
+    ] : [
+      formSection('Embarque', stage, amount, origin, destination, mode, tracking),
+      formSection('Despachante y forwarder', broker, forwarder),
+      providerSuggestions(broker.control, 'broker', 'worldBrokerProviders'),
+      providerSuggestions(forwarder.control, 'forwarder', 'worldForwarderProviders'),
+      formSection('Fechas de envío y llegada', ...dates),
+      formSection('Carga y aduana', ...freight)
+    ];
     const id = order.id || crypto.randomUUID();
-    editDialog(order.id ? 'Actualizar pedido' : 'Registrar pedido', [titleField.wrapper,
-      formSection('Pedido y recorrido', stage, amount, origin, destination, mode, tracking),
-      formSection('Proveedores', supplier, broker, forwarder), ...suggestions,
-      formSection('Fechas de producción y envío', ...dates), note.wrapper], async () => {
+    const heading = factoryOrder ? (order.id ? 'Editar pedido de fábrica' : 'Nuevo pedido a China')
+      : order.id ? 'Editar logística del pedido' : 'Registrar embarque';
+    editDialog(heading, [titleField.wrapper, ...fields, note.wrapper], async () => {
       const values = Object.fromEntries(new FormData(editorForm));
-      await saveWorkspace('imports', order, { ...values, quantity: amount.control.value === '' ? null : amount.control.valueAsNumber }, id);
-      return 'Seguimiento del pedido guardado.';
-    }, { onSaved: () => reopenWorkspaceRecord('imports', id) });
+      values.quantity = amount.control.value === '' ? null : amount.control.valueAsNumber;
+      if (factoryOrder && !order.id) Object.assign(values, { origin: 'China', destination: 'Argentina' });
+      if (!factoryOrder) {
+        for (const { control } of freight.filter(item => item.control.type === 'number')) {
+          values[control.name] = control.value === '' ? null : control.valueAsNumber;
+        }
+      }
+      await saveWorkspace('imports', order, values, id);
+      return 'Pedido guardado.';
+    }, { onSaved: () => reopenWorkspaceRecord('imports', id, scope) });
   }
 
-  function paymentEditor(order, payment = {}) {
+  function paymentEditor(order, payment = {}, scope = workspaceScope()) {
     const concept = field('Concepto', 'concept', 'text', [], { value: payment.concept || '', required: true,
       maxLength: 120, placeholder: 'Ej. Anticipo de producción' });
     const date = field('Fecha del pago', 'date', 'date', [], { required: true,
@@ -750,7 +808,7 @@
       const data = Object.fromEntries(new FormData(editorForm));
       await saveWorkspace('imports/' + order.id + '/payments', payment, data, id);
       return 'Pago guardado.';
-    }, { onSaved: () => reopenWorkspaceRecord('imports', order.id) });
+    }, { onSaved: () => reopenWorkspaceRecord('imports', order.id, scope) });
   }
 
   function quoteEditor(quote = {}, order = null, category = 'factory') {
@@ -762,8 +820,11 @@
     const names = [...new Set([...knownOrders, ...(lastOffice?.quotes || [])].map(row => row.title))];
     products.append(...names.sort((a,b) => a.localeCompare(b, 'es')).map(name => new Option(name)));
     product.control.setAttribute('list', products.id);
-    const provider = field('Tipo de proveedor', 'category', 'select', Object.entries(suppliers), { value: quote.category || category });
+    const allowed = (quote.category || category) === 'factory' ? ['factory'] : ['broker', 'forwarder'];
+    const provider = field('Tipo de proveedor', 'category', 'select', allowed.map(key => [key, suppliers[key]]),
+      { value: quote.category || category });
     const supplier = field('Nombre del proveedor', 'supplier', 'text', [], { required: true, maxLength: 120, value: quote.supplier || '' });
+    let suggestions = providerSuggestions(supplier.control, provider.control.value, 'worldQuoteProviders');
     const date = field('Fecha del presupuesto', 'date', 'date', [], { required: true, max: iso.format(new Date()),
       value: quote.date || iso.format(new Date()) });
     const quantityField = field('Unidades cotizadas', 'quantity', 'number', [], { min: 1, max: 100000000, step: 1, value: quote.quantity ?? '' });
@@ -792,6 +853,9 @@
     }
     for (const input of [basis.control, currency.control, price.control, quantityField.control]) input.addEventListener('input', updateQuote);
     provider.control.addEventListener('change', () => {
+      const updated = providerSuggestions(supplier.control, provider.control.value, suggestions.id);
+      suggestions.replaceWith(updated);
+      suggestions = updated;
       updateDateLabels();
       if (!quote.id && !price.control.value) {
         basis.control.value = provider.control.value === 'factory' ? 'unit' : 'flat';
@@ -804,7 +868,7 @@
     updateDateLabels();
     updateQuote();
     const id = quote.id || crypto.randomUUID();
-    editDialog(quote.id ? 'Editar presupuesto' : 'Nuevo presupuesto', [product.wrapper, products, linked.wrapper,
+    editDialog(quote.id ? 'Editar presupuesto' : 'Nuevo presupuesto', [product.wrapper, products, linked.wrapper, suggestions,
       formSection('Proveedor', provider, supplier, date), formSection('Importes', currency, basis, quantityField, price), total,
       formSection('Fechas que propone el proveedor', start, end), note.wrapper],
     async () => {
@@ -812,6 +876,46 @@
       await saveWorkspace('quotes', quote, { ...data, quantity: quantityField.control.valueAsNumber || null }, id);
       return 'Presupuesto guardado.';
     }, { onSaved: () => reopenWorkspaceRecord('quotes', id) });
+  }
+
+  function providerEditor(categories, provider = {}) {
+    const name = field('Nombre o empresa', 'name', 'text', [], { required: true, maxLength: 120, value: provider.name || '' });
+    const category = field('Tipo de proveedor', 'category', 'select', categories.map(key => [key, suppliers[key]]),
+      { value: provider.category || categories[0] });
+    const note = field('Datos y notas', 'note', 'textarea', [], { maxLength: 600, rows: 3, value: provider.note || '' });
+    const id = provider.id || crypto.randomUUID();
+    editDialog(provider.id ? 'Editar proveedor' : 'Nuevo proveedor', [category.wrapper, name.wrapper, note.wrapper], async () => {
+      await saveWorkspace('providers', provider, Object.fromEntries(new FormData(editorForm)), id);
+      return 'Proveedor guardado.';
+    });
+  }
+
+  function providerDirectory(workspace, categories, heading) {
+    subtitle(heading);
+    actions(actionButton('Nuevo proveedor', () => providerEditor(categories)));
+    const byName = new Map();
+    for (const quote of workspace.quotes || []) {
+      if (categories.includes(quote.category)) {
+        byName.set(quote.category + ':' + normalized(quote.supplier), { category: quote.category, name: quote.supplier });
+      }
+    }
+    for (const order of workspace.imports) {
+      for (const [category, name] of [['factory', order.supplier], ['broker', order.broker], ['forwarder', order.forwarder]]) {
+        if (name && categories.includes(category)) {
+          byName.set(category + ':' + normalized(name), { category, name });
+        }
+      }
+    }
+    for (const provider of workspace.providers || []) {
+      if (categories.includes(provider.category)) byName.set(provider.category + ':' + normalized(provider.name), provider);
+    }
+    if (!byName.size) return;
+    const directory = list();
+    for (const provider of [...byName.values()].sort((a,b) => a.name.localeCompare(b.name, 'es'))) {
+      row(directory, provider.name, provider.id ? 'Editar' : 'Completar ficha', {
+        note: suppliers[provider.category], action: () => providerEditor(categories, provider)
+      });
+    }
   }
 
   function quoteRow(queue, quote, showProduct = true) {
@@ -861,28 +965,33 @@
     filter();
   }
 
-  const documentLabels = { invoice: 'Invoice', payment: 'Comprobante de pago', photo: 'Foto', quote: 'Presupuesto', other: 'Otro' };
+  const documentLabels = { invoice: 'Invoice', packing_list: 'Packing list', shipping: 'BL, AWB o guía',
+    customs: 'Documento de aduana', payment: 'Comprobante de pago', photo: 'Foto', quote: 'Presupuesto', other: 'Otro' };
+  const importDocuments = ['invoice', 'packing_list', 'shipping', 'customs', 'payment', 'photo', 'other'];
   const documentFormats = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
-    webp: 'image/webp', heic: 'image/heic', heif: 'image/heif' };
+    webp: 'image/webp', heic: 'image/heic', heif: 'image/heif',
+    xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
   const documentPath = (section, record, id) => officePath + '/' + section + '/' + record.id + '/documents/' + id;
 
-  function documentEditor(section, record) {
-    const categories = section === 'imports' ? ['invoice', 'payment', 'photo', 'other'] : ['quote', 'photo', 'other'];
-    const category = field('Tipo de archivo', 'category', 'select', categories.map(key => [key, documentLabels[key]]));
+  function documentEditor(section, record, initial) {
+    const categories = section === 'imports' ? importDocuments : ['quote', 'photo', 'other'];
+    const category = field('Tipo de archivo', 'category', 'select', categories.map(key => [key, documentLabels[key]]),
+      { value: initial || categories[0] });
     const payments = record.payments || [];
     const payment = field('Pago asociado', 'payment', 'select', [['', 'Sin asociar'], ...payments
       .map(row => [row.id, row.concept + ' · ' + calendarLabel(row.date) + ' · ' + cost(row.amount_micros, row.currency)])]);
     const updatePayment = () => { payment.wrapper.hidden = category.control.value !== 'payment' || !payments.length; };
     category.control.addEventListener('change', updatePayment);
     updatePayment();
-    const upload = field('Archivo', 'upload', 'file', [], { required: true, accept: '.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif' });
+    const upload = field('Archivo', 'upload', 'file', [], { required: true,
+      accept: Object.keys(documentFormats).map(extension => '.' + extension).join(',') });
     const id = crypto.randomUUID();
     editDialog('Adjuntar archivo', [category.wrapper, payment.wrapper, upload.wrapper,
-      element('p', 'PDF, JPG, PNG, WebP o HEIC. Hasta 8 MB por archivo.', 'world-dialog-note')], async () => {
+      element('p', 'PDF, Excel o foto. Hasta 8 MB por archivo.', 'world-dialog-note')], async () => {
       const file = upload.control.files[0];
-      const type = Object.values(documentFormats).includes(file?.type)
-        ? file.type : documentFormats[file?.name.split('.').at(-1).toLowerCase()];
-      if (!file || !type) throw new Error('Elegí un PDF o una foto admitida.');
+      const type = documentFormats[file?.name.split('.').at(-1).toLowerCase()] ||
+        (Object.values(documentFormats).includes(file?.type) ? file.type : '');
+      if (!file || !type) throw new Error('Elegí un PDF, un Excel o una foto admitida.');
       if (file.size > 8 * 1024 * 1024) throw new Error('El archivo supera los 8 MB.');
       const response = await fetch(documentPath(section, record, id), {
         method: 'PUT', body: file, headers: { 'Content-Type': type, 'X-Document-Kind': category.control.value,
@@ -890,11 +999,11 @@
       });
       if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'No se pudo adjuntar el archivo.');
       return 'Archivo adjuntado.';
-    }, { onSaved: () => reopenWorkspaceRecord(section, record.id) });
+    }, { onSaved: () => reopenWorkspaceRecord(section, record.id, 'logistics') });
   }
 
   function documentsSection(body, section, record, dialog) {
-    const heading = element('h3', section === 'imports' ? 'Invoices, comprobantes y fotos' : 'Archivos del presupuesto');
+    const heading = element('h3', section === 'imports' ? 'Invoices, packing lists y documentos' : 'Archivos del presupuesto');
     heading.id = 'worldOrderDocuments';
     body.append(heading);
     if (!lastOffice?.permissions?.documents) {
@@ -902,10 +1011,14 @@
     }
     const bar = element('div', '', 'world-panel-actions');
     bar.append(actionButton('Adjuntar archivo', () => { dialog.close(); documentEditor(section, record); }));
+    if (section === 'imports') {
+      bar.append(actionButton('Adjuntar packing list', () => { dialog.close(); documentEditor(section, record, 'packing_list'); }));
+    }
     body.append(bar);
     if (!record.documents?.length) return;
     const files = list(body);
-    for (const file of record.documents) {
+    const ordered = [...record.documents].sort((a,b) => importDocuments.indexOf(a.category) - importDocuments.indexOf(b.category));
+    for (const file of ordered) {
       const linked = record.payments?.find(row => row.id === file.payment);
       const href = documentPath(section, record, file.id);
       const remove = actionButton('Quitar', () => {
@@ -913,7 +1026,7 @@
         editDialog('Quitar archivo', [element('p', 'Se va a eliminar ' + file.name + ' de este registro.', 'world-dialog-note')], async () => {
           await write(href, 'DELETE');
           return 'Archivo quitado.';
-        }, { saveLabel: 'Quitar archivo', onSaved: () => reopenWorkspaceRecord(section, record.id) });
+        }, { saveLabel: 'Quitar archivo', onSaved: () => reopenWorkspaceRecord(section, record.id, 'logistics') });
       });
       row(files, file.name, 'Descargar', { href, note: [documentLabels[file.category], linked?.concept].filter(Boolean).join(' · '), extra: remove });
       const anchor = files.lastElementChild.querySelector('a');
@@ -943,12 +1056,18 @@
     bar.append(actionButton('✎ Editar presupuesto', () => { dialog.close(); quoteEditor(quote); }, true));
     const order = lastOffice?.imports.find(row => row.id === quote.order_id);
     if (order) bar.append(actionButton('Ver pedido vinculado', () => { dialog.close(); importDetails(order); }));
+    else if (quote.category === 'factory') {
+      bar.append(actionButton('Crear pedido con esta cotización', () => {
+        dialog.close();
+        importEditor({ title: quote.title, supplier: quote.supplier, quantity: quote.quantity }, 'factory');
+      }));
+    }
     body.append(bar);
     documentsSection(body, 'quotes', quote, dialog);
     if (!dialog.open) dialog.showModal();
   }
 
-  function paymentsSection(body, order, dialog) {
+  function paymentsSection(body, order, dialog, scope) {
     const heading = element('h3', 'Pagos realizados');
     heading.id = 'worldOrderPayments';
     body.append(heading);
@@ -960,15 +1079,16 @@
       const queue = list(body);
       for (const payment of [...payments].sort((a,b) => b.date.localeCompare(a.date))) {
         row(queue, payment.concept, cost(payment.amount_micros, payment.currency), { note: calendarLabel(payment.date) + ' · Editar',
-          action: () => { dialog.close(); paymentEditor(order, payment); } });
+          action: () => { dialog.close(); paymentEditor(order, payment, scope); } });
       }
     } else body.append(element('p', 'Todavía no hay pagos registrados.', 'world-dialog-note'));
     const bar = element('div', '', 'world-panel-actions');
-    bar.append(actionButton('Registrar pago', () => { dialog.close(); paymentEditor(order); }));
+    bar.append(actionButton('Registrar pago', () => { dialog.close(); paymentEditor(order, {}, scope); }));
     body.append(bar);
   }
 
-  function importDetails(order) {
+  function importDetails(order, scope = workspaceScope()) {
+    const factoryOrder = scope === 'factory';
     const dialog = byId('worldClient');
     const body = byId('worldClientBody');
     byId('worldClientTitle').textContent = order.title;
@@ -976,34 +1096,54 @@
     route.append(element('strong', order.origin), element('span', '→', 'world-route-arrow'), element('strong', order.destination));
     body.replaceChildren(route);
     metrics([['Estado', importStage[order.stage]], ['Unidades', quantity(order.quantity)],
-      ['Medio de envío', freightMode[order.mode] || 'Por definir'], ['Referencia de envío', order.tracking || '—']], body);
+      ...(factoryOrder ? [['Fábrica', order.supplier || '—'], ['Referencia del pedido', order.order_ref || '—']]
+        : [['Medio de envío', freightMode[order.mode] || 'Por definir'], ['Seguimiento', order.tracking || '—']])], body);
     const bar = element('div', '', 'world-panel-actions');
-    bar.append(actionButton('✎ Actualizar pedido', () => { dialog.close(); importEditor(order); }, true));
-    for (const [label, target] of [['Pagos', 'worldOrderPayments'], ['Archivos', 'worldOrderDocuments'], ['Presupuestos', 'worldOrderQuotes']]) {
-      bar.append(actionButton(label, () => byId(target).scrollIntoView({ block: 'start' })));
+    bar.append(actionButton(factoryOrder ? '✎ Editar pedido' : '✎ Editar logística', () => {
+      dialog.close();
+      importEditor(order, scope);
+    }, true));
+    if (factoryOrder) {
+      bar.append(actionButton('Abrir logística del pedido', () => {
+        dialog.close();
+        choose('importaciones', true);
+        importDetails(order, 'logistics');
+      }));
     }
-    body.append(bar, element('h3', 'Fechas de producción y envío'));
-    metrics(dateFields.map(([label, key]) => [label, calendarLabel(order[key])]), body);
-    body.append(element('h3', 'Proveedores del pedido'));
-    metrics([['Fábrica', order.supplier || '—'], ['Despachante', order.broker || '—'], ['Forwarder', order.forwarder || '—']], body);
-    if (order.note) body.append(element('p', 'Próximo paso · ' + order.note, 'world-dialog-note world-import-note'));
-    paymentsSection(body, order, dialog);
-    documentsSection(body, 'imports', order, dialog);
+    const quickLinks = [['Pagos', 'worldOrderPayments'], ['Presupuestos', 'worldOrderQuotes']];
+    if (!factoryOrder) quickLinks.splice(1, 0, ['Documentos', 'worldOrderDocuments']);
+    for (const [label, target] of quickLinks) bar.append(actionButton(label, () => byId(target).scrollIntoView({ block: 'start' })));
+    body.append(bar, element('h3', factoryOrder ? 'Fechas de producción' : 'Fechas de envío y llegada'));
+    const dates = factoryOrder ? dateFields.slice(0, 2) : dateFields.slice(2);
+    metrics(dates.map(([label, key]) => [label, calendarLabel(order[key])]), body);
+    if (!factoryOrder) {
+      body.append(element('h3', 'Despachante y forwarder'));
+      metrics([['Despachante', order.broker || '—'], ['Forwarder', order.forwarder || '—']], body);
+      const cargo = logisticsFields.filter(([, key]) => order[key] !== null && order[key] !== undefined && order[key] !== '');
+      if (cargo.length) {
+        body.append(element('h3', 'Carga y aduana'));
+        metrics(cargo.map(([label, key, step]) => [label, step ? quantity(order[key]) : order[key]]), body);
+      }
+      documentsSection(body, 'imports', order, dialog);
+    }
+    const note = factoryOrder ? order.note : order.logistics_note;
+    if (note) body.append(element('p', note, 'world-dialog-note world-import-note'));
+    paymentsSection(body, order, dialog, scope);
 
-    const quoteHeading = element('h3', 'Presupuestos de este producto');
+    const quoteHeading = element('h3', factoryOrder ? 'Cotizaciones de fábrica para este producto' : 'Presupuestos de logística para este producto');
     quoteHeading.id = 'worldOrderQuotes';
     body.append(quoteHeading);
-    const quotes = (lastOffice?.quotes || []).filter(quote => quote.order_id === order.id ||
-      (normalized(quote.title) === normalized(order.title) && !quote.order_id));
+    const quotes = (lastOffice?.quotes || []).filter(quote => (factoryOrder === (quote.category === 'factory')) &&
+      (quote.order_id === order.id || normalized(quote.title) === normalized(order.title)));
     if (quotes.length) {
       const queue = list(body);
       for (const quote of quotes) quoteRow(queue, quote, false);
     }
     const quoteBar = element('div', '', 'world-panel-actions');
-    quoteBar.append(actionButton('Agregar presupuesto', () => { dialog.close(); quoteEditor({}, order, 'broker'); }));
+    quoteBar.append(actionButton('Agregar presupuesto', () => { dialog.close(); quoteEditor({}, order, factoryOrder ? 'factory' : 'broker'); }));
     body.append(quoteBar);
 
-    if (order.timeline.length) {
+    if (order.timeline?.length) {
       const detail = element('details', '', 'world-history');
       detail.append(element('summary', 'Historial de estados'));
       const history = list(detail);
@@ -1016,38 +1156,63 @@
     if (!dialog.open) dialog.showModal();
   }
 
-  function importListRow(queue, order, today) {
-    const delayed = order.stage !== 'received' && order.eta && order.eta < today;
+  function importListRow(queue, order, today, scope) {
+    const delayed = order.stage !== 'received' && !order.arrived_on && order.eta && order.eta < today;
     const nextDate = order.received_on ? 'Recibido ' + calendarLabel(order.received_on)
+      : order.arrived_on ? 'Llegó ' + calendarLabel(order.arrived_on)
       : order.eta ? (delayed ? 'Llegada estimada vencida ' : 'Llegada estimada ') + etaLabel(order.eta)
-      : order.departure_eta ? 'Salida estimada ' + calendarLabel(order.departure_eta) : 'Sin fecha estimada';
-    row(queue, order.title, 'Ver', { note: importStage[order.stage] + ' · ' + nextDate, action: () => importDetails(order) });
+      : order.departure_eta ? 'Salida estimada ' + calendarLabel(order.departure_eta) : '';
+    row(queue, order.title, 'Ver', { note: [importStage[order.stage], nextDate].filter(Boolean).join(' · '),
+      action: () => importDetails(order, scope) });
+  }
+
+  function stageGroups(orders, groups, scope) {
+    const today = iso.format(new Date());
+    for (const [name, stages] of groups) {
+      const matching = orders.filter(item => stages.includes(item.stage)).sort((a,b) =>
+        (a.eta || '9999').localeCompare(b.eta || '9999') || b.updated_at.localeCompare(a.updated_at));
+      const group = element('section', '', 'world-order-group');
+      const heading = element('h3', name);
+      heading.append(element('span', String(matching.length)));
+      group.append(heading);
+      if (matching.length) {
+        const queue = list(group);
+        for (const order of matching) importListRow(queue, order, today, scope);
+      }
+      content.append(group);
+    }
+  }
+
+  function prepareShipment(orders) {
+    const dialog = byId('worldClient');
+    const body = byId('worldClientBody');
+    byId('worldClientTitle').textContent = 'Preparar embarque';
+    body.replaceChildren(element('p', 'Elegí el pedido que querés preparar.', 'world-dialog-note world-import-note'));
+    const queue = list(body);
+    for (const order of orders) {
+      row(queue, order.title, 'Abrir', { note: importStage[order.stage], action: () => importDetails(order, 'logistics') });
+    }
+    dialog.scrollTop = 0;
+    dialog.showModal();
   }
 
   function imports() {
     const state = fetchData(officePath);
-    actions(actionButton('Registrar pedido', () => importEditor(), true));
-    const orders = (state.value || lastOffice)?.imports;
-    if (!orders) return paragraph(unavailable(state, 'pedidos de importación'));
-    const opened = orders.filter(item => item.stage !== 'received');
-    const today = iso.format(new Date());
-    metrics([['En fabricación', quantity(opened.filter(item => item.stage === 'manufacturing').length)],
-      ['En tránsito', quantity(opened.filter(item => item.stage === 'transit').length)]]);
-    const filter = field('Mostrar pedidos', 'imports_filter', 'select',
+    const workspace = state.value || lastOffice;
+    if (!workspace) return paragraph(unavailable(state, 'pedidos de importación'));
+    const planning = workspace.imports.filter(item => !logisticsStages.some(([, stages]) => stages.includes(item.stage)));
+    actions(...(planning.length ? [actionButton('Preparar embarque', () => prepareShipment(planning), true)] : []),
+      actionButton('Registrar embarque', () => importEditor({}, 'logistics'), !planning.length));
+    const filter = field('Mostrar embarques', 'imports_filter', 'select',
       [['active', 'Abiertos'], ['received', 'Recibidos'], ['all', 'Todos']], { value: importFilter });
     filter.wrapper.className = 'world-control-field';
     filter.control.addEventListener('change', () => { importFilter = filter.control.value; render(); });
     content.append(filter.wrapper);
-    const visible = (importFilter === 'active' ? opened : importFilter === 'received'
-      ? orders.filter(item => item.stage === 'received') : orders).sort((a,b) => (a.eta || '9999').localeCompare(b.eta || '9999') ||
-        b.updated_at.localeCompare(a.updated_at));
-    if (visible.length) {
-      const queue = list();
-      for (const order of visible) importListRow(queue, order, today);
-    } else {
-      paragraph('No hay pedidos en esta vista.');
-    }
-    quoteBoard(state.value || lastOffice, ['broker', 'forwarder'], 'Presupuestos de logística');
+    const groups = logisticsStages.filter(([, stages]) => importFilter === 'all' ||
+      (importFilter === 'received') === stages.includes('received'));
+    stageGroups(workspace.imports, groups, 'logistics');
+    providerDirectory(workspace, ['broker', 'forwarder'], 'Despachantes y forwarders');
+    quoteBoard(workspace, ['broker', 'forwarder'], 'Presupuestos de despachantes y forwarders');
   }
 
   function accountEditor(account = {}) {

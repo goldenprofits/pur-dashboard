@@ -97,13 +97,13 @@ const worldHandler = handler => (req, res) => {
   catch (error) { res.status(error.status || 422).json({ error: error.code ? 'No se pudo guardar el cambio.' : error.message }); }
 };
 app.get(worldRoute, (req, res) => res.json(readOffice(req.canAccessReceiptFiles)));
-for (const kind of ['accounts', 'meetings', 'imports', 'quotes']) {
+for (const kind of ['accounts', 'meetings', 'imports', 'quotes', 'providers']) {
   const route = worldRoute + '/' + kind;
   const save = worldHandler((req, res) => {
     const editing = req.method === 'PUT';
     const row = saveOffice(kind, req.params.id || req.body?.id, req.body || {}, editing);
-    res.status(editing ? 200 : 201).json(['accounts', 'meetings'].includes(kind) ? row
-      : visibleOfficeRecord(row, req.canAccessReceiptFiles));
+    res.status(editing ? 200 : 201).json(['imports', 'quotes'].includes(kind)
+      ? visibleOfficeRecord(row, req.canAccessReceiptFiles) : row);
   });
   app.post(route, save);
   app.put(route + '/:id', save);
