@@ -41,10 +41,10 @@
     dollar: 'M12 2v20m5-16H9a3 3 0 0 0 0 6h6a3 3 0 0 1 0 6H6'
   };
   const viewForHash = { '#dashboard': 'dashboard', '#movimientos': 'movements', '#rentabilidad': 'margin',
-    '#inversiones': 'investments', '#stock': 'stock', '#ajustes': 'settings', '#mayorista': 'wholesale' };
+    '#inversiones': 'investments', '#stock': 'stock', '#ajustes': 'settings', '#mayorista': 'wholesale', '#por-cobrar': 'receivables' };
   const selectedPeriods = { home: 'month', dashboard: 'month', margin: 'all', wholesale: 'all' };
   let activeView = viewForHash[location.hash] || 'home';
-  let selectedCycle = 'all', data, settings, movementList, controller, draft, investmentEdit;
+  let selectedCycle = 'all', data, settings, movementList, controller, draft, investmentEdit, receiving;
   let setTab = 'account', investTab = 'active', toastTimer, visibleMovements = [];
 
   function element(tag, text = '', className) {
@@ -160,8 +160,8 @@
     return json;
   }
 
-  function editApi(kind, method, value, id) {
-    return request('/api/finance/' + kind + (id ? '/' + encodeURIComponent(id) : ''), {
+  function editApi(kind, method, value, id, action = '') {
+    return request('/api/finance/' + kind + (id ? '/' + encodeURIComponent(id) : '') + (action ? '/' + action : ''), {
       method,
       ...(value ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) } : {})
     });
@@ -241,7 +241,7 @@
     const from = el('financeFrom').value, to = el('financeTo').value;
     visibleMovements = rows.filter(row => (!type || row.type === type) && (!category || row.category === category) &&
       (!from || row.date >= from) && (!to || row.date <= to) &&
-      (!search || (row.category + ' ' + row.note).toLocaleLowerCase('es').includes(search)));
+      (!search || [row.category, row.payer, row.note].join(' ').toLocaleLowerCase('es').includes(search)));
     count.textContent = number.format(visibleMovements.length) + (visibleMovements.length === 1 ? ' movimiento' : ' movimientos');
     el('financeCsv').disabled = !visibleMovements.length;
     if (!visibleMovements.length) {
@@ -256,7 +256,7 @@
       const copy = element('div', '', 'control-movement-copy');
       const title = element('p', row.category, 'control-movement-name');
       title.append(element('span', typeLabel(row.type), 'control-badge'));
-      copy.append(title, element('p', date(row.date) + (row.note ? ' · ' + row.note : ''), 'control-note'));
+      copy.append(title, element('p', [date(row.date), row.payer, row.note].filter(Boolean).join(' · '), 'control-note'));
       const money = element('div', '', 'control-movement-money');
       const sign = row.type === 'income' ? '+' : '−';
       money.append(element('strong', row.ars == null ? sign + usd.format(row.usd) + ' USD' : sign + exactArs.format(row.ars)));
@@ -272,6 +272,67 @@
       line.append(mark, copy, money, actions);
       return line;
     }));
+  }
+
+  function scheduledAmount(row) {
+    return (row.currency === 'ars' ? exactArs : usd).format(row.amount) + ' ' + row.currency.toUpperCase();
+  }
+
+  function openReceipt(row) {
+    receiving = row;
+    const dialog = el('financeReceive');
+    const input = el('financeReceiveForm').elements.date;
+    input.max = data.today;
+    input.value = data.today;
+    el('financeReceiveSummary').textContent = [row.payer || row.category, scheduledAmount(row)].join(' · ');
+    el('financeReceiveError').hidden = true;
+    dialog.showModal();
+  }
+
+  function renderReceivables() {
+    const target = el('financeReceivableEntries');
+    const count = el('financeReceivableCount');
+    if (!data?.receivables) {
+      count.textContent = '';
+      target.replaceChildren(element('p', 'Cargando cobros agendados…', 'control-empty'));
+      return;
+    }
+    const selected = el('financeReceivableDate').value;
+    const rows = data.receivables.filter(row => !selected || row.date === selected);
+    const totals = { ars: 0, usd: 0 };
+    for (const row of rows) totals[row.currency] += row.amount;
+    count.textContent = rows.length ? [
+      number.format(rows.length) + (rows.length === 1 ? ' cobro pendiente' : ' cobros pendientes'),
+      totals.ars ? scheduledAmount({ currency: 'ars', amount: totals.ars }) : '',
+      totals.usd ? scheduledAmount({ currency: 'usd', amount: totals.usd }) : ''
+    ].filter(Boolean).join(' · ') : '';
+    if (!rows.length) {
+      target.replaceChildren(element('p', selected ? 'No hay cobros pendientes para esta fecha.' :
+        'Todavía no hay cobros pendientes. Podés agendar el próximo ingreso.', 'control-empty'));
+      return;
+    }
+    const list = element('div', '', 'control-receivable-list');
+    for (const row of rows) {
+      const line = element('article', '', 'control-movement tone-' + (row.date < data.today ? 'expense' : 'income'));
+      const copy = element('div', '', 'control-movement-copy');
+      const title = element('p', row.payer || row.category, 'control-movement-name');
+      const dateStatus = row.date < data.today ? 'Vencido' : row.date === data.today ? 'Vence hoy' : 'Agendado';
+      title.append(element('span', dateStatus, 'control-badge'));
+      copy.append(title, element('p', [date(row.date), row.payer && row.category, row.note].filter(Boolean).join(' · '), 'control-note'));
+      const amount = element('div', '', 'control-movement-money');
+      amount.append(element('strong', scheduledAmount(row)));
+      const actions = element('div', '', 'control-row-actions');
+      actions.append(button('Marcar cobrado', () => openReceipt(row)),
+        iconButton('Editar cobro', 'edit', () => openMovement('income', row, { scheduled: true })),
+        iconButton('Cancelar cobro', 'trash', () => confirm('Cancelar cobro', 'Se quitará de la lista de cobros pendientes.', async () => {
+          await editApi('receivables', 'DELETE', { version: row.version }, row.id);
+          toast('Cobro cancelado.');
+          await load();
+        }), 'control-delete'));
+      line.append(copy, amount, actions);
+      list.append(line);
+    }
+    target.replaceChildren(list);
   }
 
   function exportCsv() {
@@ -520,7 +581,7 @@
     const slot = document.querySelector('[data-panel="' + activeView + '"] .control-filter-slot');
     filters.hidden = !slot;
     if (slot) slot.append(filters);
-    el('financeFab').hidden = ['home','stock'].includes(activeView);
+    el('financeFab').hidden = ['home','stock','receivables'].includes(activeView);
     el('financeCurrencyNote').hidden = !['home','dashboard','margin'].includes(activeView) || !el('financeCurrencyNote').textContent;
     for (const node of periodButtons) {
       node.hidden = activeView === 'margin' || (activeView === 'dashboard' && ['year','quarter'].includes(node.dataset.period));
@@ -548,6 +609,7 @@
     if (activeView === 'home') renderHome();
     if (activeView === 'dashboard') renderDashboard();
     if (activeView === 'movements') { movementList = report; renderMovements(); }
+    if (activeView === 'receivables') renderReceivables();
     if (activeView === 'margin') renderMargin();
     if (activeView === 'investments') renderInvestments();
     if (activeView === 'stock') window.PurFinanceStock.render(report);
@@ -562,8 +624,9 @@
     controller = current;
     const status = el('financeStatus');
     const period = selectedPeriods[activeView] || 'all';
-    const cycle = activeView === 'movements' ? 'all' : selectedCycle;
-    const canRememberCycle = activeView === 'movements' ? selectedCycle : null;
+    const allCycles = ['movements', 'receivables'].includes(activeView);
+    const cycle = allCycles ? 'all' : selectedCycle;
+    const canRememberCycle = allCycles ? selectedCycle : null;
     const query = new URLSearchParams({ period, cycle, view: activeView, ...(refresh ? { reload: '1' } : {}) });
     el('financeRefresh').disabled = true;
     status.textContent = 'Cargando Finanzas…';
@@ -583,7 +646,7 @@
     }
   }
 
-  function openMovement(type, row) {
+  function openMovement(type, row, { scheduled = false, date: expectedDate } = {}) {
     const wasOpen = sheet.open;
     if (!settings) {
       el('financeSheetTitle').textContent = 'Finanzas todavía no está disponible';
@@ -595,8 +658,9 @@
       if (!wasOpen) sheet.showModal();
       return;
     }
-    draft = row ? { ...row, value: String(row[row.currency]).replace('.', ','), step: 2, editId: row.id }
-      : { id: crypto.randomUUID(), type, currency: 'ars', value: '', date: data.today, note: '', step: type ? 2 : 1 };
+    draft = row ? { ...row, scheduled, value: String(scheduled ? row.amount : row[row.currency]).replace('.', ','), step: 2, editId: row.id }
+      : { id: crypto.randomUUID(), type, scheduled, currency: 'ars', value: '', date: expectedDate || data.today,
+          note: '', payer: '', step: type ? 2 : 1 };
     renderSheet();
     if (!wasOpen) sheet.showModal();
     focusSheet();
@@ -636,11 +700,11 @@
   function renderSheet() {
     const body = el('financeSheetBody');
     const step = draft.step;
-    el('financeBack').hidden = step === 1;
+    el('financeBack').hidden = step === 1 || (step === 2 && draft.scheduled);
     el('financeSheetStep').textContent = step + '/4';
     el('financeSheetError').hidden = true;
     const title = ['','Registrar movimiento',draft.type === 'income' ? 'Canal de ingreso' : 'Categoría de gasto','Monto','Fecha y nota'];
-    el('financeSheetTitle').textContent = title[step];
+    el('financeSheetTitle').textContent = draft.scheduled && step === 4 ? 'Fecha prevista de cobro' : title[step];
     if (step <= 2) {
       const choices = element('div', '', 'control-sheet-options');
       if (step === 1) {
@@ -691,10 +755,27 @@
       const dateInput = element('input');
       dateInput.type = 'date';
       dateInput.value = draft.date;
-      dateInput.max = data.today;
+      const maySchedule = draft.scheduled || (draft.type === 'income' && !draft.editId);
+      if (!maySchedule) dateInput.max = data.today;
       dateInput.required = true;
-      dateInput.addEventListener('input', () => { draft.date = dateInput.value; });
       dateLabel.append(dateInput);
+      const payerLabel = element('label','Quién paga (opcional)');
+      const payer = element('input');
+      payer.type = 'text';
+      payer.maxLength = 120;
+      payer.value = draft.payer || '';
+      payer.addEventListener('input', () => { draft.payer = payer.value; });
+      payerLabel.append(payer);
+      const scheduleNote = element('p', 'Quedará en Por cobrar hasta que confirmes el ingreso.', 'control-note');
+      const isScheduled = () => draft.scheduled || (maySchedule && dateInput.value > data.today);
+      function updateDate() {
+        draft.date = dateInput.value;
+        const scheduled = isScheduled();
+        payerLabel.hidden = scheduleNote.hidden = !scheduled;
+        dateLabel.firstChild.textContent = scheduled ? 'Fecha prevista de cobro' : 'Fecha';
+        submit.textContent = draft.editId ? 'Guardar cambios' : scheduled ? 'Agendar ingreso' : 'Confirmar y guardar';
+      }
+      dateInput.addEventListener('input', updateDate);
       const noteLabel = element('label','Nota (opcional)');
       const note = element('textarea');
       note.rows = 2;
@@ -705,22 +786,32 @@
       noteLabel.append(note);
       const summary = element('p', draft.category + ' · ' + (draft.currency === 'ars' ? exactArs : usd).format(parseAmount(draft.value)) +
         ' ' + draft.currency.toUpperCase(), 'control-note');
-      form.append(dateLabel,noteLabel,summary,submit);
+      form.append(dateLabel,payerLabel,noteLabel,scheduleNote,summary,submit);
+      updateDate();
       form.addEventListener('submit', async event => {
         event.preventDefault();
         submit.disabled = true;
         const saving = draft;
+        const scheduled = isScheduled();
         sheet.dataset.saving = 'true';
         const error = el('financeSheetError');
         error.hidden = true;
         try {
-          await editApi('movements', saving.editId ? 'PUT' : 'POST', {
+          await editApi(scheduled ? 'receivables' : 'movements', saving.editId ? 'PUT' : 'POST', {
             id: saving.id, type: saving.type, category: saving.category, amount: parseAmount(saving.value),
-            currency: saving.currency, note: note.value, date: dateInput.value
+            currency: saving.currency, note: note.value, date: dateInput.value,
+            ...(scheduled ? { payer: payer.value, version: saving.version } : {})
           }, saving.editId);
           if (draft === saving) sheet.close();
-          toast(saving.editId ? 'Movimiento actualizado.' : typeLabel(saving.type) + ' guardado.');
-          await load();
+          toast(scheduled ? (saving.editId ? 'Cobro actualizado.' : 'Ingreso agendado.') :
+            saving.editId ? 'Movimiento actualizado.' : typeLabel(saving.type) + ' guardado.');
+          if (scheduled && activeView !== 'receivables') {
+            el('financeReceivableDate').value = dateInput.value;
+            location.hash = '#por-cobrar';
+          } else {
+            if (scheduled && el('financeReceivableDate').value) el('financeReceivableDate').value = dateInput.value;
+            await load();
+          }
         } catch (failure) {
           error.textContent = failure.message;
           error.hidden = false;
@@ -746,9 +837,43 @@
     localStorage.setItem('pur-finance-theme',light ? 'light' : 'dark');
   });
   for (const node of document.querySelectorAll('[data-register]')) node.addEventListener('click', () => openMovement(node.dataset.register));
+  el('financeSchedule').addEventListener('click', () => {
+    const tomorrow = data && new Date(Date.parse(data.today + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+    openMovement('income', null, { scheduled: true, date: el('financeReceivableDate').value || tomorrow });
+  });
+  el('financeReceivableDate').addEventListener('change', renderReceivables);
+  el('financeReceivableClear').addEventListener('click', () => {
+    el('financeReceivableDate').value = '';
+    renderReceivables();
+  });
+  el('financeReceiveCancel').addEventListener('click', () => el('financeReceive').close());
+  el('financeReceive').addEventListener('cancel', event => {
+    if (el('financeReceiveForm').querySelector('[type=submit]').disabled) event.preventDefault();
+  });
+  el('financeReceiveForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const submit = form.querySelector('[type=submit]');
+    if (submit.disabled || !receiving) return;
+    const cancel = el('financeReceiveCancel');
+    const error = el('financeReceiveError');
+    submit.disabled = cancel.disabled = true;
+    error.hidden = true;
+    try {
+      await editApi('receivables', 'PUT', { date: form.elements.date.value, version: receiving.version }, receiving.id, 'receive');
+      el('financeReceive').close();
+      toast('Cobro registrado en Movimientos.');
+      await load();
+    } catch (failure) {
+      error.textContent = failure.message;
+      error.hidden = false;
+    } finally {
+      submit.disabled = cancel.disabled = false;
+    }
+  });
   el('financeBack').addEventListener('click', () => {
     if (sheet.dataset.saving) return;
-    if (!draft.editId || draft.step > 2) sheetStep(draft.step - 1);
+    if (draft.step > 2 || !(draft.editId || draft.scheduled)) sheetStep(draft.step - 1);
     else sheet.close();
   });
   el('financeClose').addEventListener('click', () => { if (!sheet.dataset.saving) sheet.close(); });

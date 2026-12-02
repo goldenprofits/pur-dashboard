@@ -262,6 +262,53 @@ test('any browser can manage movements, investments, cycles and financial prefer
   assert.ok(updated.cycles.some(row => row.nombre === 'Ciclo de prueba'));
 });
 
+test('future receipts stay out of actual income until received and only post once', async () => {
+  const today = arDate(new Date().toISOString());
+  const future = day => arDate(new Date(Date.now() + day * 86400000).toISOString());
+  const route = base + '/api/finance/receivables';
+  const getReport = async () => (await fetch(base + '/api/finance-overview?view=receivables&period=all&cycle=all')).json();
+  const send = (suffix, method, body) => fetch(route + suffix, {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  const before = await getReport();
+  const draft = { id: randomUUID(), date: future(30), category: 'Mercado Pago', amount: 3250.75,
+    currency: 'ars', payer: 'Comercio de prueba', note: 'Factura de prueba' };
+  const path = '/' + draft.id;
+  assert.equal((await send('', 'POST', { ...draft, type: 'expense' })).status, 422);
+  const created = await send('', 'POST', draft);
+  assert.equal(created.status, 201);
+  assert.equal((await created.json()).status, 'pending');
+  assert.equal((await send('', 'POST', draft)).status, 201);
+  assert.equal((await send('', 'POST', { ...draft, amount: 1 })).status, 409);
+  assert.equal((await send(path + '/receive', 'PUT', { date: draft.date, version: 1 })).status, 422);
+  const pending = await getReport();
+  assert.equal(pending.receivables.length, 1);
+  assert.equal(pending.receivables[0].date, draft.date);
+  assert.deepEqual(pending.income, before.income);
+  assert.equal(pending.movements, before.movements);
+  const updated = await send(path, 'PUT', { ...draft, date: future(31), version: 1 });
+  assert.equal(updated.status, 200);
+  assert.equal((await updated.json()).version, 2);
+  assert.equal((await send(path + '/receive', 'PUT', { date: today, version: 1 })).status, 409);
+  const received = await send(path + '/receive', 'PUT', { date: today, version: 2 });
+  assert.equal(received.status, 200);
+  const receipt = await received.json();
+  assert.equal(receipt.paid_date, today);
+  assert.equal((await (await send(path + '/receive', 'PUT', { date: today, version: 2 })).json()).movement_id, receipt.movement_id);
+  const after = await getReport();
+  assert.equal(after.receivables.length, 0);
+  assert.equal(after.income.ars, before.income.ars + draft.amount);
+  assert.equal(after.movements, before.movements + 1);
+  assert.equal(after.entries.find(row => row.id === receipt.movement_id).payer, draft.payer);
+
+  const cancelled = randomUUID();
+  assert.equal((await send('', 'POST', { ...draft, id: cancelled, date: future(-1) })).status, 201);
+  assert.equal((await send('/' + cancelled, 'DELETE', { version: 1 })).status, 200);
+  const final = await getReport();
+  assert.equal(final.receivables.length, 0);
+  assert.equal(final.movements, after.movements);
+});
+
 test('stock transfers, sales and collections keep inventory and financial movements consistent', async () => {
   const store = require('../lib/store');
   const { HISTORY_FILE, validateHistory } = require('../lib/finance-history');

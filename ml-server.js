@@ -146,6 +146,17 @@ for (const kind of ['movements', 'investments', 'cycles']) {
   app.post('/api/finance/' + kind, financeWrite(kind));
   app.route('/api/finance/' + kind + '/:id').put(financeWrite(kind)).delete(financeWrite(kind));
 }
+const financeReceivable = action => (req, res) => {
+  try {
+    const row = financeOverview.writeReceivable(action, req.params.id || req.body?.id, req.body);
+    res.status(action === 'create' ? 201 : 200).json(row);
+  } catch (error) {
+    res.status(error.status || 422).json({ error: error.message });
+  }
+};
+app.post('/api/finance/receivables', financeReceivable('create'));
+app.route('/api/finance/receivables/:id').put(financeReceivable('edit')).delete(financeReceivable('cancel'));
+app.put('/api/finance/receivables/:id/receive', financeReceivable('receive'));
 app.get('/api/access', (req,res) => res.json({
   can_edit_costs: true, can_view_crm: req.canViewCustomerNames, can_manage_team: req.teamDevice?.role === 'owner'
 }));

@@ -6,10 +6,10 @@
   <meta name="robots" content="noindex">
   <title>Control financiero · PÜR</title>
   <link rel="icon" href="/pur-isotipo.png" type="image/png">
-  <link rel="stylesheet" href="/finance-overview.css?v=9">
+  <link rel="stylesheet" href="/finance-overview.css?v=10">
   <script src="/finance-charts.js?v=1" defer></script>
   <script src="/finance-stock.js?v=2" defer></script>
-  <script src="/finance-overview.js?v=10" defer></script>
+  <script src="/finance-overview.js?v=11" defer></script>
 </head>
 <body class="pur-control">
   <div class="control-layout">
@@ -19,6 +19,7 @@
         <a href="/finanzas" data-view="home" data-icon="home" aria-current="page">Inicio</a>
         <a href="#dashboard" data-view="dashboard" data-icon="chart">Dashboard</a>
         <a href="#movimientos" data-view="movements" data-icon="list">Movimientos</a>
+        <a href="#por-cobrar" data-view="receivables" data-icon="calendar">Por cobrar</a>
         <a href="#rentabilidad" data-view="margin" data-icon="trend">Rentabilidad</a>
         <a href="#inversiones" data-view="investments" data-icon="wallet">Inversiones</a>
         <a href="#stock" data-view="stock" data-icon="box">Stock &amp; Logística</a>
@@ -28,7 +29,7 @@
         <button id="financeTheme" class="control-side-button" type="button" data-icon="sun">Modo claro</button>
         <button id="financeRefresh" class="control-side-button" type="button" data-icon="refresh">Actualizar</button>
         <p id="financeAccess"></p>
-        <a class="control-side-button" href="https://purnootropics.com/administracion#finanzas">Calendario de cobros</a>
+        <a class="control-side-button" href="https://purnootropics.com/administracion#finanzas" aria-label="Administración de la tienda">Administración</a>
         <div class="control-app-links"><a href="/">Ventas</a><a href="/tareas">Tareas</a><a href="/mundo">Mundo PÜR</a><a href="#mayorista" data-view="wholesale">Mayoristas</a></div>
       </div>
     </aside>
@@ -69,6 +70,21 @@
         </div>
         <p id="financeMovementCount" class="control-note" role="status"></p>
         <div class="control-card control-movements" id="financeEntries"></div>
+      </section>
+      <section data-panel="receivables" aria-labelledby="financeReceivablesTitle" hidden>
+        <header class="control-heading">
+          <h1 id="financeReceivablesTitle">Por cobrar</h1>
+          <button type="button" class="control-primary" id="financeSchedule" data-icon="plus">Agendar ingreso</button>
+        </header>
+        <div class="control-card control-section">
+          <div class="control-receivable-filters">
+            <label>Fecha prevista<input id="financeReceivableDate" type="date" aria-label="Filtrar por fecha prevista"></label>
+            <button type="button" class="control-button" id="financeReceivableClear">Todas las fechas</button>
+          </div>
+          <p id="financeReceivableCount" class="control-note" role="status"></p>
+          <div id="financeReceivableEntries"><p class="control-empty">Cargando cobros agendados…</p></div>
+        </div>
+        <a class="control-button control-receivables-provider" href="https://purnootropics.com/administracion#finanzas">Ver acreditaciones de Mercado Pago ↗</a>
       </section>
       <section data-panel="margin" aria-label="Rentabilidad" hidden>
         <header class="control-heading"><h1>Rentabilidad</h1><div class="control-filter-slot"></div></header>
@@ -205,6 +221,18 @@
   <dialog class="control-confirm control-card" id="financeConfirm" aria-labelledby="financeConfirmTitle">
     <h2 id="financeConfirmTitle"></h2><p id="financeConfirmMessage" class="control-note"></p>
     <form method="dialog" class="control-form-actions"><button value="cancel" class="control-button">Cancelar</button><button value="confirm" class="control-primary">Confirmar</button></form>
+  </dialog>
+  <dialog class="control-confirm control-card" id="financeReceive" aria-labelledby="financeReceiveTitle">
+    <h2 id="financeReceiveTitle">Confirmar cobro</h2>
+    <p id="financeReceiveSummary" class="control-note"></p>
+    <form id="financeReceiveForm" class="control-sheet-form">
+      <label>Fecha en que se cobró<input type="date" name="date" required></label>
+      <p id="financeReceiveError" class="control-error" role="alert" hidden></p>
+      <div class="control-form-actions">
+        <button type="button" class="control-button" id="financeReceiveCancel">Cancelar</button>
+        <button type="submit" class="control-primary">Registrar ingreso</button>
+      </div>
+    </form>
   </dialog>
   <p class="control-toast" id="financeToast" role="status" hidden></p>
 </body>

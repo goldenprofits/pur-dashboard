@@ -144,6 +144,17 @@ input::placeholder,textarea::placeholder { color: var(--muted); }
 .control-badge { vertical-align: middle; padding: 2px 8px; margin-left: 8px; color: var(--tone); border: 1px solid color-mix(in srgb,var(--tone) 48%,var(--border)); border-radius: 12px; font: 600 10px/1.3 system-ui,sans-serif; text-transform: uppercase; white-space: nowrap; }
 .control-movement-money { min-width: max-content; text-align: right; font-variant-numeric: tabular-nums; }
 .control-movement-money strong { color: var(--tone); font-size: 15px; }
+.control-receivable-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 12px; }
+.control-receivable-filters label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+.control-receivables-provider { display: inline-flex; margin-top: 12px; }
+.control-receivable-list { margin-top: 8px; }
+.control-receivable-list .control-movement { padding-inline: 0; }
+.control-receivable-list .control-row-actions { flex-wrap: wrap; }
+#financeReceive .control-sheet-form { margin-top: 14px; }
+@media (max-width: 560px) {
+  .control-receivable-list .control-movement { flex-wrap: wrap; }
+  .control-receivable-list .control-row-actions { flex-basis: 100%; justify-content: flex-end; }
+}
 .control-icon-button { width: 34px; min-height: 34px; padding: 0; border-color: transparent; }
 .control-row-actions { display: flex; gap: 3px; justify-content: flex-end; }
 .control-delete { color: var(--expense); }
@@ -214,6 +225,7 @@ form label { display: grid; gap: 5px; font-size: 12px; }
   .control-movement-icon { width: 28px; height: 32px; }
   .control-movement-name { font-size: 13px; }
   .control-badge { display: none; }
+  .control-receivable-list .control-badge { display: inline-block; }
   .control-movement-money strong { font-size: 13px; }
   .control-row-actions { gap: 0; }
   .control-row-actions .control-icon-button { width: 27px; }
