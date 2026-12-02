@@ -148,7 +148,9 @@
 
   function receiptActions(row) {
     const node = ui.element('div','','control-receipt-actions');
-    node.append(ui.button('Imprimir',() => printReceipt(row)),ui.button('Adjuntar',() => openForm('attachments',row)));
+    node.append(ui.button('Imprimir',() => printReceipt(row)));
+    if (!data.permissions?.receipt_files) return node;
+    node.append(ui.button('Adjuntar',() => openForm('attachments',row)));
     for (const [slot,label] of [['attachment','Descargar adjunto'],['signature','Descargar comprobante']]) {
       if (!row.files?.[slot]) continue;
       const link = ui.element('a',label,'control-button');
@@ -264,8 +266,11 @@
       if (!parents.length) blocked = 'Registrá un movimiento de stock o una venta primero.';
       form.append(field('Movimiento o venta asociada','parent',{options:parents}),dated('Fecha','date'),
         field('Remitente','sender',{value:'PÜR Nootropics Co.'}),field('Destinatario','recipient'),
-        field('Recibió','receivedBy',{required:false}),dated('Fecha de recepción','receivedDate','',false), fileField('Adjunto','attachment'),
-        fileField('Firma o comprobante de recepción','signature'), notes());
+        field('Recibió','receivedBy',{required:false}),dated('Fecha de recepción','receivedDate','',false));
+      if (data.permissions?.receipt_files) {
+        form.append(fileField('Adjunto','attachment'),fileField('Firma o comprobante de recepción','signature'));
+      }
+      form.append(notes());
     } else if (kind === 'attachments') {
       form.append(fileField('Adjunto','attachment'),fileField('Firma o comprobante de recepción','signature'));
     } else if (kind === 'collection') {

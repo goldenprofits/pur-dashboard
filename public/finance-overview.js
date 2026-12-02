@@ -370,7 +370,7 @@
     table(target, [['Producto'], ['Unidades', true], ['Ventas ARS', true], ['Costo ARS', true], ['Margen ARS', true]],
       [...products].map(([name, row]) => [name, number.format(row.units), recorded(row.revenue, ars, row.missingRevenue),
         recorded(row.cost, ars, row.missingCost), row.missingCost || row.missingRevenue ? '—' : ars.format(row.revenue - row.cost)]),
-      data.product_sales ? 'Sin ventas de productos en este período.' : 'Disponible con acceso a Finanzas.');
+      'Sin ventas de productos en este período.');
   }
 
   function renderWholesale() {
@@ -422,7 +422,7 @@
         }), 'control-delete'));
       return [row.name, exactArs.format(row.amount), date(row.date), rate(row.monthly_rate), rate(row.annual_rate),
         ars.format(row.amount * (row.monthly_rate || 0) / 100), ars.format(row.amount * (row.annual_rate || 0) / 100), actions];
-    }), settings ? 'Sin inversiones en esta vista.' : 'El detalle está disponible con acceso a Finanzas.');
+    }), 'Sin inversiones en esta vista.');
     if (!active.length) return chart.empty(el('financeProjection'), 'Sin inversiones activas para proyectar.');
     const projection = Array.from({ length: 13 }, (_, month) => ({ label: month ? month + ' m' : 'Hoy',
       balance: active.reduce((sum, row) => {
@@ -447,8 +447,7 @@
   }
 
   function renderSettings() {
-    el('financeAccount').textContent = settings ? 'Este navegador tiene acceso de edición a Finanzas.' :
-      'Solo lectura. Para registrar movimientos, activá este navegador con un enlace de acceso a Finanzas.';
+    el('financeAccount').textContent = 'Podés editar Finanzas desde cualquier navegador.';
     for (const tab of document.querySelectorAll('[data-setting]')) {
       tab.disabled = !settings && tab.dataset.setting !== 'account';
       tab.setAttribute('aria-pressed', String(tab.dataset.setting === setTab));
@@ -587,12 +586,12 @@
   function openMovement(type, row) {
     const wasOpen = sheet.open;
     if (!settings) {
-      el('financeSheetTitle').textContent = 'Activá la edición de Finanzas';
+      el('financeSheetTitle').textContent = 'Finanzas todavía no está disponible';
       el('financeSheetStep').textContent = '';
       el('financeBack').hidden = true;
       el('financeSheetError').hidden = true;
       el('financeSheetBody').replaceChildren(element('p',
-        'Este navegador está en modo lectura. Usá tu enlace de acceso a Finanzas para registrar ingresos o gastos.', 'control-note'));
+        'Esperá a que termine de cargar el panel o volvé a intentar si hubo un error.', 'control-note'));
       if (!wasOpen) sheet.showModal();
       return;
     }

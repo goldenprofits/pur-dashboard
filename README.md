@@ -8,7 +8,7 @@ Node 22, `npm ci`, `npm test`, `npm start`. Variables privadas: `ML_CLIENT_ID`, 
 
 En Railway, `DATA_DIR=/data` debe apuntar al volumen persistente del servicio y debe haber una sola réplica. Se guardan tokens renovados y configuración de costos mediante reemplazo atómico. El refresh token es rotativo: no iniciar otra instancia de producción con las credenciales antiguas de las variables si el volumen ya tiene tokens nuevos. No copiar tokens a Git ni a los registros. Respaldar el volumen de forma privada.
 
-Las páginas del dashboard y las métricas abren directamente. Los navegadores ya habilitados cargan ventas manuales sin volver a autenticarse. El historial con nombres, los cambios de costos y el CRM mantienen sus permisos. La pestaña Control financiero carga la app original y usa la sesión propia de esa app.
+Las páginas del dashboard abren directamente. Cualquier navegador puede editar Control financiero, ventas manuales, costos y tareas sin iniciar sesión. El acceso al CRM, las importaciones de mantenimiento y los archivos adjuntos de remitos requiere sus permisos correspondientes.
 
 ## Cálculo
 

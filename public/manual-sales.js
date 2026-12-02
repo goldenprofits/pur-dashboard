@@ -112,7 +112,7 @@
   function showUnavailable() {
     workspace.hidden = true;
     history.replaceChildren();
-    status('El formulario y el historial están disponibles en los navegadores habilitados para cargar ventas.', true);
+    status('No se pudo abrir el editor de ventas. Actualizá la página y volvé a intentar.', true);
   }
 
   function renderEntries(entries) {

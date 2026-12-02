@@ -48,7 +48,7 @@ function send(url, { method = 'GET', body, cookie, auth } = {}) {
   });
 }
 
-test('PÜR opens directly and enabled devices can record sales without a password', async () => {
+test('PÜR opens directly and only the owner can manage device permissions', async () => {
   const home = await send('/');
   assert.equal(home.status, 200);
   assert.doesNotMatch(await home.text(), /id="salesLogin"|type="password"/);
@@ -79,7 +79,6 @@ test('PÜR opens directly and enabled devices can record sales without a passwor
   assert.equal((await send('/finanzas', { cookie: member })).status, 200);
   assert.equal((await send('/api/team/devices', { cookie: member })).status, 403);
   assert.equal((await send('/api/crm/alertas', { cookie: member })).status, 403);
-  assert.equal((await send('/api/settings', { method: 'POST', body: {}, cookie: member })).status, 403);
   const sale = { id: randomUUID(), channel: 'wholesale', date: arDate(new Date().toISOString()),
     customer: 'Cliente de prueba', items: [{ product: 'Pasta', units: 2 }], revenue: 1000 };
   assert.equal((await send('/api/manual-sales/entries', { method: 'POST', body: sale, cookie: member })).status, 201);
@@ -124,6 +123,6 @@ test('PÜR opens directly and enabled devices can record sales without a passwor
   const { devices } = await (await send('/api/team/devices', { cookie: owner })).json();
   const id = devices.find(device => device.label === 'Miembro').id;
   assert.equal((await send('/api/team/devices/' + id, { method: 'DELETE', cookie: owner })).status, 200);
-  assert.equal((await send('/api/manual-sales/entries', { cookie: member })).status, 403);
+  assert.equal((await send('/api/manual-sales/entries', { cookie: member })).status, 200);
   assert.equal((await send('/api/tasks', { cookie: member })).status, 200);
 });

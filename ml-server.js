@@ -70,15 +70,17 @@ app.post('/login', (req,res) => {
 app.use((req,res,next) => {
   req.teamDevice = getDevice(req, secret);
   req.canViewCustomerNames = authenticated(req);
-  req.canEditFinance = req.canViewCustomerNames || req.teamDevice?.role === 'finance';
+  req.canAccessReceiptFiles = req.canViewCustomerNames || req.teamDevice?.role === 'finance';
   const read = req.method === 'GET' || req.method === 'HEAD';
   const crm = /^\/(?:api\/)?crm(?:[/.]|$)/i.test(req.path);
   const salesEntries = /^\/api\/manual-sales\/entries(?:\/|$)/i.test(req.path);
-  if (/^\/api\/tasks(?:\/|$)/i.test(req.path) && (read || ['POST', 'PUT'].includes(req.method))) return next();
-  if ((read && !crm && !salesEntries) || (req.method === 'POST' && req.path === '/api/refresh')) return next();
+  const tasksRoute = /^\/api\/tasks(?:\/|$)/i.test(req.path);
+  const finance = /^\/api\/finance(?:\/|$)/i.test(req.path);
+  if (read && !crm) return next();
   if (req.canViewCustomerNames) return next();
-  if (req.canEditFinance && /^\/api\/finance(?:\/|$)/.test(req.path)) return next();
-  if (req.teamDevice?.role === 'member' && salesEntries && (read || ['POST', 'PUT'].includes(req.method))) return next();
+  if (finance && ['POST', 'PUT', 'DELETE'].includes(req.method)) return next();
+  if ((salesEntries || tasksRoute) && ['POST', 'PUT'].includes(req.method)) return next();
+  if (req.method === 'POST' && ['/api/refresh', '/api/settings'].includes(req.path)) return next();
   if (req.teamDevice && req.method === 'POST' && req.path === '/logout') return next();
   if (req.path.startsWith('/api/')) return res.status(403).json({ error: 'El dashboard permite consultar los datos. Esta acción requiere acceso de administración.' });
   return res.redirect('/');
@@ -89,7 +91,9 @@ const fullStock = createFullStock(ml, () => process.env.ML_USER_ID);
 app.get('/api/full-stock', async (req, res) => res.json(await fullStock()));
 app.get('/api/finance-overview', async (req, res) => {
   try {
-    res.json(await financeOverview(req.query, req.canEditFinance));
+    const report = await financeOverview(req.query, true);
+    report.permissions.receipt_files = req.canAccessReceiptFiles;
+    res.json(report);
   } catch (error) {
     console.warn('Finanzas:', error.message);
     res.status(503).json({ error: 'No se pudo actualizar PÜR Control. Volvé a intentar.' });
@@ -97,7 +101,6 @@ app.get('/api/finance-overview', async (req, res) => {
 });
 app.all('/api/finance-overview', (req, res) => res.sendStatus(405));
 app.put('/api/finance/settings', (req, res) => {
-  if (!req.canEditFinance) return res.sendStatus(403);
   try {
     res.json(financeOverview.saveSettings(req.body));
   } catch (error) {
@@ -105,7 +108,6 @@ app.put('/api/finance/settings', (req, res) => {
   }
 });
 app.post('/api/finance/stock', async (req, res) => {
-  if (!req.canEditFinance) return res.sendStatus(403);
   try {
     res.status(201).json(await financeOverview.writeStock(req.body));
   } catch (error) {
@@ -114,13 +116,13 @@ app.post('/api/finance/stock', async (req, res) => {
 });
 const receiptFileRoute = '/api/finance/stock/receipts/:id/:slot';
 app.get(receiptFileRoute, (req, res) => {
-  if (!req.canEditFinance) return res.sendStatus(403);
+  if (!req.canAccessReceiptFiles) return res.sendStatus(403);
   const file = readReceiptFile(req.params.id, req.params.slot);
   if (!file) return res.sendStatus(404);
   res.attachment(file.name).type(file.type).send(Buffer.from(file.data, 'base64'));
 });
 app.post(receiptFileRoute, (req, res, next) => {
-  if (!req.canEditFinance) return res.sendStatus(403);
+  if (!req.canAccessReceiptFiles) return res.sendStatus(403);
   next();
 }, express.raw({ type: Object.keys(RECEIPT_TYPES), limit: '3mb' }), (req, res) => {
   try {
@@ -132,7 +134,6 @@ app.post(receiptFileRoute, (req, res, next) => {
   }
 });
 const financeWrite = (kind) => async (req, res) => {
-  if (!req.canEditFinance) return res.sendStatus(403);
   try {
     res.status(req.method === 'POST' ? 201 : 200)
       .json(await financeOverview.writeEntry(kind, req.method, req.params.id, req.body));
@@ -145,7 +146,7 @@ for (const kind of ['movements', 'investments', 'cycles']) {
   app.route('/api/finance/' + kind + '/:id').put(financeWrite(kind)).delete(financeWrite(kind));
 }
 app.get('/api/access', (req,res) => res.json({
-  can_edit_costs: authenticated(req), can_view_crm: authenticated(req), can_manage_team: req.teamDevice?.role === 'owner'
+  can_edit_costs: true, can_view_crm: req.canViewCustomerNames, can_manage_team: req.teamDevice?.role === 'owner'
 }));
 app.post('/logout', (req,res) => {
   res.clearCookie('pur_team');
@@ -247,7 +248,7 @@ app.get('/api/overview', async (req,res) => {
     const report = ledger(entry.orders, entry.shipping, entry.ads, settings, from,to);
     res.json({ ...report, ads: entry.ads, traffic: entry.traffic, performance: performance(report, entry.traffic, entry.ads), from,to, account: entry.account, fetched_at: new Date(entry.at).toISOString(),
       expense: settings.period_expenses?.[key] || 0, default_costs: settings.defaults, includes_today: to === arDate(new Date().toISOString()),
-      permissions: { can_edit_costs: authenticated(req) },
+      permissions: { can_edit_costs: true },
       note: 'Resultado operativo de órdenes pagadas, por fecha de creación. Antes de impuestos, cargos de Full y gastos fijos que no hayas cargado. Las ventas atribuidas a Ads ya están dentro de las ventas totales.' });
   } catch (e) { console.error('ML dashboard:', e.message); res.status(502).json({ error: e.message }); }
 });
