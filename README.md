@@ -33,3 +33,11 @@ Documentación oficial consultada: [Product Ads](https://developers.mercadolibre
 ## Recuperación de gasto Meta
 
 Si la conexión de Meta falla, `/api/meta` puede usar una consulta diaria verificada importada por sesión privada en `/api/meta-snapshot`. Se valida la cuenta y moneda USD, la cobertura diaria completa y la conciliación con los totales mensuales. Las fechas fuera de cobertura siguen sin datos. La interfaz muestra el corte de la consulta, avisa que debe renovarse la conexión automática y conserva las compras/ventas no disponibles como desconocidas. Los importes convertidos a pesos son estimaciones al tipo de cambio mostrado, no cargos bancarios históricos. Esta recuperación se guarda solo en el volumen privado; nunca en Git.
+
+### Legales de Mundo PÜR
+
+En `/mundo#legales`, el propietario y los navegadores con permiso **Legales** pueden recorrer la carpeta, cargar varios archivos y descargarlos. El propietario crea ese permiso desde **Equipo**. Para abrir o editar desde Google Drive se usa el permiso de Google del usuario.
+
+La carpeta vive en Google Drive. Railway usa `PUR_LEGAL_DRIVE_ID` para el enlace y `PUR_LEGAL_RELAY_KEY` para autenticar una única conexión de la Mac con Drive para escritorio. La conexión intercambia archivos de hasta 20 MB en memoria y accede solo a la carpeta configurada. Mientras la Mac o Drive están desconectados, sigue disponible el enlace directo en Google Drive.
+
+La Mac ejecuta `scripts/legal-drive-relay.js` con Node y el LaunchAgent `com.pur.dashboard.legal-drive`. El instalador local deja una copia del script, `lib/legal-drive-protocol.js` y `config.json` en `~/Library/Application Support/PUR Dashboard/Legal Drive`. La configuración local tiene los campos `dashboard` (URL HTTPS), `folder` (ruta a la carpeta sincronizada) y `key` (el mismo secreto de Railway). Tras actualizar el script local, reiniciar el LaunchAgent con `launchctl kickstart -k gui/$(id -u)/com.pur.dashboard.legal-drive`.

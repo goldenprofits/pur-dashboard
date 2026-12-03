@@ -27,6 +27,7 @@
     marketing: { name: 'Marketing', category: 'Producción de contenido', symbol: '▶', links: [['Biblioteca de PÜR en Drive', drive], ['Abrir Tareas', '/tareas']] },
     caja: { name: 'Caja', category: 'Finanzas', symbol: '$', links: [['Abrir Control financiero', '/finanzas#movimientos']] },
     reuniones: { name: 'Sala de reuniones', category: 'Agenda del equipo', symbol: '◷', links: [] },
+    legales: { name: 'Legales', category: 'Documentación de PÜR', symbol: '▤', links: [] },
     importaciones: { name: 'Importaciones', category: 'China → Argentina', symbol: '▥', links: [] }
   };
   const timeZone = 'America/Argentina/Cordoba';
@@ -1420,7 +1421,7 @@
   }
 
   function render() {
-    if (!current) return;
+    if (!current || current === 'legales') return;
     fetchData(officePath);
     syncMeeting();
     const focused = content.contains(document.activeElement) && document.activeElement;
@@ -1443,6 +1444,7 @@
 
   function choose(id, interaction = false) {
     if (!Object.hasOwn(zones, id)) id = 'oficina';
+    if (current === 'legales' && id !== 'legales') window.PurLegalDrive.leave();
     current = id;
     byId('worldFeedback').hidden = true;
     const zone = zones[id];
@@ -1463,8 +1465,9 @@
       link.append(arrow);
       return link;
     }));
-    window.PurWorldMap?.choose(id);
-    render();
+    window.PurWorldMap?.choose(id === 'legales' ? 'oficina' : id);
+    if (id === 'legales') window.PurLegalDrive.open(content);
+    else render();
     if (interaction) {
       history.replaceState(null, '', id === 'oficina' ? '/mundo' : '#'+id);
       title.focus({ preventScroll: true });
@@ -1480,14 +1483,21 @@
   });
   editor.addEventListener('cancel', event => { if (editor.dataset.saving) event.preventDefault(); });
   byId('worldCanvas').addEventListener('world:open', event => choose(event.detail, true));
-  byId('worldRefresh').addEventListener('click', () => { sources.clear(); render(); });
+  byId('worldRefresh').addEventListener('click', () => {
+    if (current === 'legales') window.PurLegalDrive.refresh();
+    else { sources.clear(); render(); }
+  });
   window.addEventListener('pageshow', event => {
-    if (event.persisted) { sources.clear(); render(); }
+    if (!event.persisted) return;
+    if (current === 'legales') window.PurLegalDrive.refresh();
+    else { sources.clear(); render(); }
   });
   window.addEventListener('hashchange', () => choose(location.hash.slice(1)));
   setInterval(() => { if (syncMeeting() && current === 'reuniones') render(); }, 1000);
   setInterval(() => {
-    if (!document.hidden) { sources.delete(officePath); fetchData(officePath); }
+    if (document.hidden) return;
+    if (current === 'legales') window.PurLegalDrive.refresh();
+    else { sources.delete(officePath); fetchData(officePath); }
   }, 45000);
   const today = new Date();
   byId('worldDate').dateTime = iso.format(today);

@@ -351,3 +351,19 @@ button:focus-visible, a:focus-visible, h2:focus-visible, canvas:focus-visible { 
   text-align: center;
   font-family: var(--mono);
 }
+
+.world-legal-tab {
+  border: 1px solid #809b80;
+  border-radius: 6px;
+  padding: 5px 10px;
+  color: var(--mint);
+  background: #f1f4e8;
+}
+
+.world-legal-tab[aria-pressed=true] { background: var(--mint); color: #fffaf0; }
+.world-legal h3 { overflow-wrap: anywhere; }
+.world-legal > [hidden] { display: none; }
+.world-legal .world-legal-notice { margin-block: 5px; white-space: pre-line; overflow-wrap: anywhere; }
+.world-legal .world-legal-notice:empty { display: none; }
+.world-legal-name { overflow-wrap: anywhere; min-width: 0; }
+.world-legal-list strong { white-space: nowrap; }

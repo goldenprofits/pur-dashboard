@@ -1,0 +1,97 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { once } = require('node:events');
+const { test } = require('node:test');
+
+test('Legales isolates access and reads and writes the same Drive folder', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pur-legal-test-'));
+  process.env.DATA_DIR = path.join(root, 'data');
+  process.env.SESSION_SECRET = 'legal-test-secret';
+  process.env.PUR_LEGAL_RELAY_KEY = 'legal-test-relay';
+  process.env.PUR_LEGAL_DRIVE_ID = 'example-folder';
+  const { invite } = require('../lib/team-access');
+  const { runJob } = require('../scripts/legal-drive-relay');
+  const app = require('../ml-server');
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    await fs.rm(root, { force: true, recursive: true });
+  });
+
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const publicPath = '/api/legal';
+  const internal = '/api/internal/legal-drive';
+  const relayHeaders = { Authorization: 'Bearer ' + process.env.PUR_LEGAL_RELAY_KEY };
+  const driveFolder = path.join(root, 'Legales');
+  const contracts = path.join(driveFolder, 'Contratos');
+  await fs.mkdir(contracts, { recursive: true });
+  await fs.writeFile(path.join(root, 'ajeno.txt'), 'Fuera de Legales');
+  await fs.symlink(path.join(root, 'ajeno.txt'), path.join(contracts, 'enlace.txt'));
+  await fs.writeFile(path.join(contracts, 'Desde Drive.txt'), 'Cargado en Drive');
+
+  async function headers(role) {
+    const grant = invite(process.env.SESSION_SECRET, role, role);
+    const response = await fetch(base + '/api/team/activate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invite: grant })
+    });
+    assert.equal(response.status, 200);
+    return { Cookie: response.headers.get('set-cookie').split(';')[0] };
+  }
+
+  const owner = await headers('owner');
+  const legal = await headers('legal');
+  const finance = await headers('finance');
+  for (const denied of [undefined, finance]) {
+    assert.equal((await fetch(base + publicPath + '/files', { headers: denied })).status, 403);
+    assert.equal((await fetch(base + publicPath + '/files?name=a.pdf', {
+      method: 'POST', headers: denied, body: 'privado'
+    })).status, 403);
+  }
+  const invitation = await fetch(base + '/api/team/invites', {
+    method: 'POST', headers: { ...owner, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label: 'Socio', role: 'legal' })
+  });
+  assert.match((await invitation.json()).path, /^\/acceso\?next=%2Fmundo%23legales#/);
+  assert.equal((await fetch(base + internal + '/next')).status, 403);
+  assert.equal((await fetch(base + publicPath + '/files', { headers: legal })).status, 503);
+
+  async function perform(suffix, options, action) {
+    const poll = fetch(base + internal + '/next', { headers: relayHeaders });
+    const result = poll.then(async response => {
+      const job = await response.json();
+      assert.equal(job.action, action);
+      const report = await runJob(driveFolder, job);
+      const sent = await fetch(base + internal + '/result/' + job.id, {
+        method: 'POST', headers: { ...relayHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify(report)
+      });
+      assert.equal(sent.status, 204);
+    });
+    // Start the first poll before calling the feature so the relay is marked online.
+    if (action === 'list') {
+      const probe = await fetch(base + internal + '/next', { headers: relayHeaders });
+      assert.equal(probe.status, 409);
+    }
+    const [response] = await Promise.all([fetch(base + publicPath + suffix, options), result]);
+    return response;
+  }
+
+  const listing = await perform('/files?folder=Contratos', { headers: legal }, 'list');
+  assert.deepEqual((await listing.json()).entries.map(entry => entry.name), ['Desde Drive.txt']);
+  const upload = {
+    method: 'POST', headers: { ...legal, 'Content-Type': 'application/octet-stream' },
+    body: 'Cargado en Mundo PÜR'
+  };
+  const url = '/files?folder=Contratos&name=Desde+Mundo.txt';
+  assert.equal((await perform(url, upload, 'upload')).status, 201);
+  assert.equal(await fs.readFile(path.join(contracts, 'Desde Mundo.txt'), 'utf8'), upload.body);
+  assert.equal((await perform(url, upload, 'upload')).status, 409);
+  const downloaded = await perform('/file?path=Contratos%2FDesde+Mundo.txt', { headers: owner }, 'download');
+  assert.match(downloaded.headers.get('content-disposition'), /^attachment/);
+  assert.equal(await downloaded.text(), upload.body);
+  assert.equal((await perform('/file?path=Contratos%2Fenlace.txt', { headers: legal }, 'download')).status, 404);
+  assert.equal((await fetch(base + publicPath + '/file?path=..%2Fajeno.txt', { headers: legal })).status, 400);
+});

@@ -12,6 +12,7 @@ const { validateSnapshot } = require('./lib/meta-recovery');
 const { SALES_FILE, isSaleId, validDate, validateSale, summarizeSales, wholesaleClients } = require('./lib/manual-sales');
 const { equal, serviceAuthorized } = require('./lib/access-credentials');
 const { getDevice, invite, mountTeamRoutes } = require('./lib/team-access');
+const { mountLegalDrive } = require('./lib/legal-drive');
 const tasks = require('./lib/tasks');
 const { createFullStock } = require('./lib/full-stock');
 const { createFinanceOverview } = require('./lib/finance-overview');
@@ -58,6 +59,7 @@ app.put('/api/internal/finance-history', (req, res, next) => {
     res.status(422).json({ error: error.message });
   }
 });
+mountLegalDrive(app, { secret, relayKey: process.env.PUR_LEGAL_RELAY_KEY, folderId: process.env.PUR_LEGAL_DRIVE_ID });
 app.use(express.json({ limit: '32kb' }));
 app.use(express.urlencoded({ extended: false, limit: '2kb' }));
 function accessScreen(file) {
