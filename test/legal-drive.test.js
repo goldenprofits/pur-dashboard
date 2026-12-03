@@ -64,7 +64,10 @@ test('Legales isolates access and reads and writes the same Drive folder', async
   assert.equal((await fetch(base + publicPath + '/files', { headers: legal })).status, 503);
 
   async function perform(suffix, options, action) {
+    const relayRequest = once(server, 'request');
     const poll = fetch(base + internal + '/next', { headers: relayHeaders });
+    const [received] = await relayRequest;
+    assert.equal(received.url, internal + '/next');
     const result = poll.then(async response => {
       const job = await response.json();
       assert.equal(job.action, action);
@@ -75,11 +78,6 @@ test('Legales isolates access and reads and writes the same Drive folder', async
       });
       assert.equal(sent.status, 204);
     });
-    // Start the first poll before calling the feature so the relay is marked online.
-    if (action === 'list') {
-      const probe = await fetch(base + internal + '/next', { headers: relayHeaders });
-      assert.equal(probe.status, 409);
-    }
     const [response] = await Promise.all([fetch(base + publicPath + suffix, options), result]);
     return response;
   }

@@ -25,7 +25,7 @@
     fabrica: { name: 'Fábrica', category: 'Producción en China', symbol: '⚙', links: [] },
     tiendas: { name: 'Tiendas', category: 'Ventas', symbol: '▤', links: [['Ver ventas', '/'], ['Ver mayoristas', '/finanzas#mayorista']] },
     marketing: { name: 'Marketing', category: 'Producción de contenido', symbol: '▶', links: [['Biblioteca de PÜR en Drive', drive], ['Abrir Tareas', '/tareas']] },
-    caja: { name: 'Caja', category: 'Finanzas', symbol: '$', links: [['Abrir Control financiero', '/finanzas#movimientos']] },
+    tesoreria: { name: 'Tesorería', category: 'Finanzas', symbol: '$', links: [['Abrir Control financiero', '/finanzas#movimientos']] },
     reuniones: { name: 'Sala de reuniones', category: 'Agenda del equipo', symbol: '◷', links: [] },
     legales: { name: 'Legales', category: 'Documentación de PÜR', symbol: '▤', links: [] },
     importaciones: { name: 'Importaciones', category: 'China → Argentina', symbol: '▥', links: [] }
@@ -1432,7 +1432,7 @@
     else if (current === 'tiendas') shop();
     else if (current === 'marketing') marketing();
     else if (current === 'fabrica') factory();
-    else if (current === 'caja') treasury();
+    else if (current === 'tesoreria') treasury();
     else if (current === 'reuniones') meetings();
     else if (current === 'importaciones') imports();
     else office();
@@ -1443,6 +1443,7 @@
   }
 
   function choose(id, interaction = false) {
+    if (id === 'caja') id = 'tesoreria';
     if (!Object.hasOwn(zones, id)) id = 'oficina';
     if (current === 'legales' && id !== 'legales') window.PurLegalDrive.leave();
     current = id;
@@ -1465,7 +1466,7 @@
       link.append(arrow);
       return link;
     }));
-    window.PurWorldMap?.choose(id === 'legales' ? 'oficina' : id);
+    window.PurWorldMap?.choose(id);
     if (id === 'legales') window.PurLegalDrive.open(content);
     else render();
     if (interaction) {

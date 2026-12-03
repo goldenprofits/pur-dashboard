@@ -7,13 +7,14 @@
   const width = canvas.width / 2, height = canvas.height / 2;
   const road = 202, promenade = 337;
   const rooms = [
-    { id: 'oficina', bounds: [39, 49, 169, 126], door: 126 },
+    { id: 'legales', bounds: [50, 51, 153, 63], door: 104, approach: [[104, 120], [128, 120]], pin: [128, 111], stop: [128, 104] },
+    { id: 'oficina', bounds: [39, 114, 169, 61], door: 126 },
     { id: 'deposito', bounds: [219, 33, 175, 148], door: 302, pin: [302, 157], stop: [302, 178] },
     { id: 'reuniones', bounds: [395, 51, 165, 124], door: 469, pin: [469, 167], stop: [470, 158] },
     { id: 'fabrica', bounds: [11, 215, 147, 107], pin: [88, 330] },
     { id: 'tiendas', bounds: [160, 216, 102, 106], pin: [208, 330] },
     { id: 'marketing', bounds: [265, 219, 96, 103], pin: [315, 330] },
-    { id: 'caja', bounds: [363, 219, 90, 105], pin: [408, 330] },
+    { id: 'tesoreria', bounds: [363, 219, 90, 105], pin: [408, 330] },
     { id: 'importaciones', bounds: [454, 218, 131, 108], pin: [522, 330] }
   ];
   const people = [
@@ -169,8 +170,10 @@
     if (start === end || startFront && endFront) { path = [[x,y]]; return; }
     const side = x > width / 2 ? width - 18 : 18;
     path = [
-      ...(upperA ? [[upperA, player.y], [upperA, road]] : startFront ? [[player.x, promenade], [side, promenade], [side, road]] : []),
-      ...(upperB ? [[upperB, road], [upperB, y]] : endFront ? [[side, road], [side, promenade], [x, promenade]] : []),
+      ...(upperA ? [...(start.approach?.slice().reverse() || [[upperA, player.y]]), [upperA, road]]
+        : startFront ? [[player.x, promenade], [side, promenade], [side, road]] : []),
+      ...(upperB ? [[upperB, road], ...(end.approach || [[upperB, y]])]
+        : endFront ? [[side, road], [side, promenade], [x, promenade]] : []),
       [x, y]
     ];
   }

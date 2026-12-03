@@ -6,11 +6,11 @@
   <meta name="robots" content="noindex">
   <title>Mundo PÜR</title>
   <link rel="icon" href="/favicon.ico?v=pur1">
-  <link rel="stylesheet" href="/world.css?v=8">
-  <script src="/world-map.js?v=4" defer></script>
+  <link rel="stylesheet" href="/world.css?v=9">
+  <script src="/world-map.js?v=5" defer></script>
   <script src="/world-argentina.js?v=1" defer></script>
   <script src="/world-legal.js?v=1" defer></script>
-  <script src="/world.js?v=9" defer></script>
+  <script src="/world.js?v=10" defer></script>
 </head>
 <body>
   <header class="world-header">
@@ -40,25 +40,25 @@
         </div>
         <div class="world-scene">
           <div class="world-stage">
-            <img class="world-scene-art" src="/world-maqueta.webp" width="1536" height="1024" alt="" fetchpriority="high">
-            <canvas id="worldCanvas" width="1200" height="800" tabindex="0" aria-label="Maqueta de la fábrica. Caminá con las flechas o tocá el mapa. Usá los botones para abrir cada área."></canvas>
+            <img class="world-scene-art" src="/world-maqueta-legales.webp" width="1536" height="1024" alt="" fetchpriority="high">
+            <canvas id="worldCanvas" width="1200" height="800" tabindex="0" aria-label="Maqueta de Mundo PÜR. Caminá con las flechas o tocá el mapa. Usá los botones para abrir cada área."></canvas>
           </div>
-          <div class="world-pins" aria-label="Áreas de la fábrica">
+          <div class="world-pins" aria-label="Áreas de Mundo PÜR">
             <button class="world-pin" type="button" data-open="adri" aria-controls="worldPanel" aria-pressed="false"><span>Adri</span></button>
             <button class="world-pin" type="button" data-open="matias" aria-controls="worldPanel" aria-pressed="false"><span>Matías</span></button>
             <button class="world-pin" type="button" data-open="giuliano" aria-controls="worldPanel" aria-pressed="false"><span>Giuliano</span></button>
+            <button class="world-pin" type="button" data-open="legales" aria-controls="worldPanel" aria-pressed="false"><span>Legales</span></button>
             <button class="world-pin" type="button" data-open="deposito" aria-controls="worldPanel" aria-pressed="false"><span>Depósito</span></button>
+            <button class="world-pin" type="button" data-open="reuniones" aria-controls="worldPanel" aria-pressed="false"><span>Reuniones</span></button>
             <button class="world-pin" type="button" data-open="fabrica" aria-controls="worldPanel" aria-pressed="false"><span>Fábrica</span></button>
             <button class="world-pin" type="button" data-open="tiendas" aria-controls="worldPanel" aria-pressed="false"><span>Tiendas</span></button>
             <button class="world-pin" type="button" data-open="marketing" aria-controls="worldPanel" aria-pressed="false"><span>Marketing</span></button>
-            <button class="world-pin" type="button" data-open="caja" aria-controls="worldPanel" aria-pressed="false"><span>Caja</span></button>
-            <button class="world-pin" type="button" data-open="reuniones" aria-controls="worldPanel" aria-pressed="false"><span>Reuniones</span></button>
+            <button class="world-pin" type="button" data-open="tesoreria" aria-controls="worldPanel" aria-pressed="false"><span>Tesorería</span></button>
             <button class="world-pin" type="button" data-open="importaciones" aria-controls="worldPanel" aria-pressed="false"><span>Importaciones</span></button>
           </div>
         </div>
         <div class="world-map-bar world-map-footer">
           <button class="world-return" type="button" data-open="oficina" aria-controls="worldPanel" aria-pressed="true">‹ El turno de hoy</button>
-          <button class="world-return world-legal-tab" type="button" data-open="legales" aria-controls="worldPanel" aria-pressed="false">Legales</button>
           <span id="mapSelection">Oficina</span>
         </div>
         <p class="world-controls"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> para caminar. Tocá a alguien o un área para abrirla.</p>
