@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const path = require('node:path');
 const store = require('./lib/store');
 const ml = require('./lib/mercadolibre');
+const { createPendingQuestions } = require('./lib/ml-questions');
 const { ledger, arDate } = require('./lib/ledger');
 const { performance } = require('./lib/performance');
 const { validateReview } = require('./lib/annual-review');
@@ -164,6 +165,20 @@ app.route(documentRoute)
   }));
 const fullStock = createFullStock(ml, () => process.env.ML_USER_ID);
 app.get('/api/full-stock', async (req, res) => res.json(await fullStock()));
+const pendingQuestions = createPendingQuestions(ml, () => process.env.ML_USER_ID);
+app.get('/api/mercadolibre/questions', async (req, res) => {
+  if (!req.canViewCustomerNames && !req.teamDevice) {
+    return res.status(403).json({ error: 'Abrí el dashboard con un acceso del equipo para ver las preguntas.' });
+  }
+  try {
+    res.json(await pendingQuestions({ fresh: req.query.fresh === '1' }));
+  } catch (error) {
+    console.warn('Mercado Libre · preguntas:', error.message);
+    res.status(503).json({ error: [401, 403].includes(error.status)
+      ? 'La conexión de Mercado Libre necesita permiso para leer preguntas.'
+      : 'No se pudieron consultar las preguntas de Mercado Libre.' });
+  }
+});
 app.get('/api/finance-overview', async (req, res) => {
   try {
     const report = await financeOverview(req.query, true);
@@ -416,7 +431,7 @@ app.get(['/finanzas', '/finanzas.html', '/finanzas-resumen'], (req, res) => {
   ].join('; '));
   res.sendFile(path.join(__dirname, 'public/finanzas.html'));
 });
-for (const name of ['ml.css','ml.js','ml-metrics.js','ml-metrics.css','pur-logo.png','dashboard-layout-state.js','dashboard-layout.js','dashboard-layout.css','vendor/sortable.min.js']) app.get(`/${name}`, (req,res) => res.sendFile(path.join(__dirname,'public',name)));
+for (const name of ['ml.css','ml.js','ml-metrics.js','ml-metrics.css','ml-questions.js','ml-questions.css','pur-logo.png','dashboard-layout-state.js','dashboard-layout.js','dashboard-layout.css','vendor/sortable.min.js']) app.get(`/${name}`, (req,res) => res.sendFile(path.join(__dirname,'public',name)));
 app.use(legacyApp);
 app.use((req,res) => res.sendStatus(404));
 if (require.main === module) app.listen(process.env.PORT || 3000, '0.0.0.0', () => console.log('PÜR Mercado Libre dashboard ready'));

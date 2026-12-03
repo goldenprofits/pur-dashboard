@@ -76,6 +76,47 @@ test('public editing keeps maintenance and customer CRM protected', async () => 
   assert.equal(crossOrigin.status, 403);
 });
 
+test('the team can list pending Mercado Libre questions without sending buyer profile fields', async () => {
+  const normalGet = ml.get;
+  const calls = [];
+  ml.get = async (url, params) => {
+    calls.push({ url, params });
+    if (url === '/items') return [{ code: 200, body: {
+      id: 'MLA123', title: 'Pasta dental PÜR', permalink: 'https://articulo.mercadolibre.com.ar/MLA-123'
+    } }];
+    const question = { id: 36, status: 'UNANSWERED', seller_id: 'test-seller', item_id: 'MLA123',
+      text: '¿Hay stock?', from: { id: 789, email: 'private@example.test' }, date_created: '2026-12-02T12:00:00-03:00' };
+    return { total: 4, questions: params.offset === 0 ? [question, { ...question, id: 37, status: 'ANSWERED' }]
+      : [{ ...question, id: 35, text: '¿Cuántas unidades trae?', date_created: '2026-12-02T09:00:00-03:00' },
+        { ...question, id: 38, hold: true }] };
+  };
+  try {
+    const root = base + '/api/mercadolibre/questions';
+    assert.equal((await fetch(root)).status, 403);
+    assert.equal(calls.length, 0);
+    const token = invite(process.env.SESSION_SECRET, 'Vendedor de prueba', 'member');
+    const activation = await fetch(base + '/api/team/activate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ invite: token, next: '/mercadolibre' }) });
+    const cookie = activation.headers.get('set-cookie').split(';')[0];
+    const response = await fetch(root, { headers: { Cookie: cookie } });
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.deepEqual(calls.map(call => call.url), ['/questions/search', '/questions/search', '/items']);
+    assert.equal(calls[0].params.status, 'UNANSWERED');
+    assert.equal(calls[0].params.seller_id, 'test-seller');
+    assert.equal(calls[1].params.offset, 2);
+    assert.deepEqual(data.questions.map(row => row.id), ['35', '36']);
+    assert.equal(data.questions[0].listing_title, 'Pasta dental PÜR');
+    assert.equal(data.questions[0].listing_url, 'https://articulo.mercadolibre.com.ar/MLA-123');
+    assert.equal(Object.hasOwn(data.questions[0], 'from'), false);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    assert.equal((await fetch(root, { headers: { Cookie: cookie } })).status, 200);
+    assert.equal(calls.length, 3);
+  } finally {
+    ml.get = normalGet;
+  }
+});
+
 test('the dashboard backup requires a scoped service key and excludes provider credentials', async () => {
   const url = base + '/api/internal/backup';
   assert.equal((await fetch(url)).status, 403);
