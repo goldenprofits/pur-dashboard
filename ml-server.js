@@ -11,7 +11,7 @@ const { validateReview } = require('./lib/annual-review');
 const { validateSnapshot } = require('./lib/meta-recovery');
 const { SALES_FILE, isSaleId, validDate, validateSale, summarizeSales, wholesaleClients } = require('./lib/manual-sales');
 const { equal, serviceAuthorized } = require('./lib/access-credentials');
-const { getDevice, invite, mountTeamRoutes } = require('./lib/team-access');
+const { getDevice, invite, mountTeamRoutes, LEGAL_COOKIE } = require('./lib/team-access');
 const { mountLegalDrive } = require('./lib/legal-drive');
 const tasks = require('./lib/tasks');
 const { createFullStock } = require('./lib/full-stock');
@@ -87,7 +87,7 @@ app.use((req,res,next) => {
   if (finance && ['POST', 'PUT', 'DELETE'].includes(req.method)) return next();
   if ((salesEntries || tasksRoute) && ['POST', 'PUT'].includes(req.method)) return next();
   if (req.method === 'POST' && ['/api/refresh', '/api/settings'].includes(req.path)) return next();
-  if (req.teamDevice && req.method === 'POST' && req.path === '/logout') return next();
+  if (req.method === 'POST' && req.path === '/logout') return next();
   if (req.path.startsWith('/api/')) return res.status(403).json({ error: 'El dashboard permite consultar los datos. Esta acción requiere acceso de administración.' });
   return res.redirect('/');
 });
@@ -253,6 +253,7 @@ app.get('/api/access', (req,res) => res.json({
 }));
 app.post('/logout', (req,res) => {
   res.clearCookie('pur_team');
+  res.clearCookie(LEGAL_COOKIE);
   res.clearCookie('pur_session');
   res.redirect('/');
 });

@@ -44,6 +44,11 @@ test('Legales isolates access and reads and writes the same Drive folder', async
   const owner = await headers('owner');
   const legal = await headers('legal');
   const finance = await headers('finance');
+  assert.match(legal.Cookie, /^pur_team_legal=/);
+  const combined = { Cookie: finance.Cookie + '; ' + legal.Cookie };
+  for (const allowed of [owner, combined]) {
+    assert.equal((await fetch(base + publicPath + '/status', { headers: allowed })).status, 200);
+  }
   for (const denied of [undefined, finance]) {
     assert.equal((await fetch(base + publicPath + '/files', { headers: denied })).status, 403);
     assert.equal((await fetch(base + publicPath + '/files?name=a.pdf', {
