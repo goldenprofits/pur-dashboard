@@ -360,3 +360,7 @@ button:focus-visible, a:focus-visible, h2:focus-visible, canvas:focus-visible { 
 .world-legal .world-legal-notice:empty { display: none; }
 .world-legal-name { overflow-wrap: anywhere; min-width: 0; }
 .world-legal-list strong { white-space: nowrap; }
+.world-legal-folder-form:not([hidden]) { display: grid; gap: 6px; margin-bottom: 14px; }
+.world-legal-folder-form label { font-size: .85rem; font-weight: 700; }
+.world-legal-folder-form input { min-width: 0; padding: 7px 8px; border: 1px solid var(--stroke); border-radius: 6px; font: inherit; }
+.world-legal-folder-form .world-panel-actions { margin: 0; }

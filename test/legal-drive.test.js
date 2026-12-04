@@ -47,13 +47,18 @@ test('Legales isolates access and reads and writes the same Drive folder', async
   assert.match(legal.Cookie, /^pur_team_legal=/);
   const combined = { Cookie: finance.Cookie + '; ' + legal.Cookie };
   for (const allowed of [owner, combined]) {
-    assert.equal((await fetch(base + publicPath + '/status', { headers: allowed })).status, 200);
+    const status = await fetch(base + publicPath + '/status', { headers: allowed });
+    assert.equal((await status.json()).canEdit, true);
   }
+  assert.deepEqual(await (await fetch(base + publicPath + '/status')).json(), {
+    driveUrl: 'https://drive.google.com/drive/folders/example-folder', canEdit: false
+  });
   for (const denied of [undefined, finance]) {
     assert.equal((await fetch(base + publicPath + '/files', { headers: denied })).status, 403);
     assert.equal((await fetch(base + publicPath + '/files?name=a.pdf', {
       method: 'POST', headers: denied, body: 'privado'
     })).status, 403);
+    assert.equal((await fetch(base + publicPath + '/folders?name=Privada', { method: 'POST', headers: denied })).status, 403);
   }
   const invitation = await fetch(base + '/api/team/invites', {
     method: 'POST', headers: { ...owner, 'Content-Type': 'application/json' },
@@ -95,6 +100,20 @@ test('Legales isolates access and reads and writes the same Drive folder', async
   const downloaded = await perform('/file?path=Contratos%2FDesde+Mundo.txt', { headers: owner }, 'download');
   assert.match(downloaded.headers.get('content-disposition'), /^attachment/);
   assert.equal(await downloaded.text(), upload.body);
+  const createFolder = { method: 'POST', headers: legal };
+  const folderRoute = '/folders?folder=Contratos&name=Actas';
+  assert.equal((await perform(folderRoute, createFolder, 'mkdir')).status, 201);
+  assert.equal((await fs.stat(path.join(contracts, 'Actas'))).isDirectory(), true);
+  assert.equal((await perform(folderRoute, createFolder, 'mkdir')).status, 409);
+  assert.equal((await fetch(base + publicPath + '/folders?name=..%2FPrivada', createFolder)).status, 400);
+  await fs.writeFile(path.join(contracts, 'Contrato.pdf'), '%PDF-1.7\n%%EOF');
+  await fs.writeFile(path.join(contracts, 'Falso.pdf'), '<html>');
+  const preview = await perform('/file?path=Contratos%2FContrato.pdf&preview=1', { headers: legal }, 'download');
+  assert.equal(preview.headers.get('content-type'), 'application/pdf');
+  assert.equal(preview.headers.get('content-disposition'), null);
+  assert.match(await preview.text(), /^%PDF-/);
+  const unsafe = await perform('/file?path=Contratos%2FFalso.pdf&preview=1', { headers: legal }, 'download');
+  assert.match(unsafe.headers.get('content-disposition'), /^attachment/);
   assert.equal((await perform('/file?path=Contratos%2Fenlace.txt', { headers: legal }, 'download')).status, 404);
   assert.equal((await fetch(base + publicPath + '/file?path=..%2Fajeno.txt', { headers: legal })).status, 400);
 });

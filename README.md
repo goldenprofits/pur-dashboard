@@ -36,7 +36,7 @@ Si la conexión de Meta falla, `/api/meta` puede usar una consulta diaria verifi
 
 ### Legales de Mundo PÜR
 
-En `/mundo#legales`, el propietario y los navegadores con permiso **Legales** pueden recorrer la carpeta, cargar varios archivos y descargarlos. El propietario crea ese permiso desde **Equipo**. Para abrir o editar desde Google Drive se usa el permiso de Google del usuario.
+En `/mundo#legales`, el propietario y los navegadores con permiso **Legales** pueden recorrer la carpeta, crear subcarpetas, previsualizar documentos y cargar o descargar varios archivos. El propietario crea ese permiso desde **Equipo**. Los enlaces de cada carpeta y archivo permiten abrirlos directamente en Drive, donde Google administra el acceso y la edición.
 
 La carpeta vive en Google Drive. Railway usa `PUR_LEGAL_DRIVE_ID` para el enlace y `PUR_LEGAL_RELAY_KEY` para autenticar una única conexión de la Mac con Drive para escritorio. La conexión intercambia archivos de hasta 20 MB en memoria y accede solo a la carpeta configurada. Mientras la Mac o Drive están desconectados, sigue disponible el enlace directo en Google Drive.
 

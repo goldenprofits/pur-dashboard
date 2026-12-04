@@ -2,11 +2,25 @@ const fs = require('node:fs/promises');
 const { constants } = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
 const { setTimeout: delay } = require('node:timers/promises');
 const { FILE_LIMIT, segments } = require('../lib/legal-drive-protocol');
 
 const virtualExtensions = ['gdoc', 'gsheet', 'gslides', 'gform', 'gdraw', 'gmap', 'gsite', 'gshortcut'];
 const issue = (status, message) => Object.assign(new Error(message), { status });
+const xattr = promisify(execFile);
+
+async function driveId(filename) {
+  if (process.platform !== 'darwin') return null;
+  try {
+    const { stdout } = await xattr('/usr/bin/xattr', ['-p', 'com.google.drivefs.item-id#S', filename], {
+      timeout: 1500, maxBuffer: 1024
+    });
+    const id = stdout.trim();
+    return /^[\w-]{10,150}$/.test(id) ? id : null;
+  } catch { return null; }
+}
 
 async function existing(root, parts, folder) {
   const rootInfo = await fs.lstat(root);
@@ -27,21 +41,26 @@ async function listFolder(root, parts) {
   const dir = await existing(root, parts, true);
   const children = await fs.readdir(dir, { withFileTypes: true });
   const entries = [];
-  for (const child of children) {
-    if (!segments(child.name)?.length || (!child.isDirectory() && !child.isFile())) continue;
-    const info = await fs.lstat(path.join(dir, child.name)).catch(error => {
-      if (error.code !== 'ENOENT') throw error;
-    });
-    if (!info || !(info.isDirectory() || info.isFile())) continue;
-    entries.push({
-      name: child.name,
-      folder: info.isDirectory(),
-      size: info.isFile() ? info.size : null,
-      modified: info.mtime.toISOString(),
-      native: info.isFile() && virtualExtensions.includes(path.extname(child.name).slice(1).toLowerCase())
-    });
+  for (let start = 0; start < children.length; start += 8) {
+    const batch = await Promise.all(children.slice(start, start + 8).map(async child => {
+      if (!segments(child.name)?.length || (!child.isDirectory() && !child.isFile())) return null;
+      const filename = path.join(dir, child.name);
+      const info = await fs.lstat(filename).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (!info || !(info.isDirectory() || info.isFile())) return null;
+      return {
+        name: child.name,
+        folder: info.isDirectory(),
+        size: info.isFile() ? info.size : null,
+        modified: info.mtime.toISOString(),
+        native: info.isFile() && virtualExtensions.includes(path.extname(child.name).slice(1).toLowerCase()),
+        driveId: await driveId(filename)
+      };
+    }));
+    entries.push(...batch.filter(Boolean));
   }
-  return { entries };
+  return { entries, driveId: await driveId(dir) };
 }
 
 async function upload(root, parts, data) {
@@ -88,6 +107,11 @@ async function runJob(root, job) {
     }
     if (job.action === 'list') return await listFolder(root, job.parts);
     if (!job.parts.length) throw issue(400, 'Ruta de archivo inválida.');
+    if (job.action === 'mkdir') {
+      const dir = await existing(root, job.parts.slice(0, -1), true);
+      await fs.mkdir(path.join(dir, job.parts.at(-1)));
+      return {};
+    }
     if (job.action === 'upload') return await upload(root, job.parts, job.data);
     if (job.action === 'download') return await download(root, job.parts);
     throw issue(400, 'Acción de Drive desconocida.');
