@@ -59,7 +59,13 @@ app.put('/api/internal/finance-history', (req, res, next) => {
     res.status(422).json({ error: error.message });
   }
 });
-mountLegalDrive(app, { secret, relayKey: process.env.PUR_LEGAL_RELAY_KEY, folderId: process.env.PUR_LEGAL_DRIVE_ID });
+mountLegalDrive(app, {
+  secret,
+  relayKey: process.env.PUR_LEGAL_RELAY_KEY,
+  folderId: process.env.PUR_LEGAL_DRIVE_ID,
+  openAccess: process.env.PUR_LEGAL_OPEN_ACCESS === '1',
+  archiveId: process.env.PUR_LEGAL_ARCHIVE_ID
+});
 app.use(express.json({ limit: '32kb' }));
 app.use(express.urlencoded({ extended: false, limit: '2kb' }));
 function accessScreen(file) {

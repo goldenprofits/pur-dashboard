@@ -63,6 +63,7 @@
     const list = node('ul', '', 'world-list world-legal-list');
     for (const entry of sorted) {
       const item = node('li');
+      const actions = node('div', '', 'world-legal-entry-actions');
       const label = node('span', entry.name, 'world-legal-name');
       const extension = entry.name.split('.').at(-1).toLowerCase();
       if (entry.folder) {
@@ -80,14 +81,17 @@
         link.className = '';
         link.append(label, node('strong', 'Ver ↗'));
         item.append(link);
-        if (entry.driveUrl) item.append(entryDriveAction(entry));
+        if (entry.driveUrl) actions.append(entryDriveAction(entry));
       } else {
         const control = button('', '', () => download(state, entry, control));
         control.append(label, node('strong', 'Descargar ↓'));
         item.append(control);
-        if (entry.driveUrl) item.append(entryDriveAction(entry));
+        if (entry.driveUrl) actions.append(entryDriveAction(entry));
       }
-      if (item.childElementCount > 1) item.classList.add('world-row-with-action');
+      const remove = button('Eliminar', 'world-action world-legal-remove', () => confirmTrash(state, entry));
+      remove.setAttribute('aria-label', 'Eliminar ' + entry.name);
+      actions.append(remove);
+      item.append(actions);
       list.append(item);
     }
     const focused = state.list.contains(document.activeElement) && document.activeElement.textContent;
@@ -172,6 +176,58 @@
     state.saving = active;
     state.back.disabled = active;
     state.upload.disabled = state.addFolder.disabled = true;
+  }
+
+  function confirmTrash(state, entry) {
+    if (state.saving) return;
+    state.trashTarget = entry;
+    state.trashDescription.textContent = '«' + entry.name + '» ' + (entry.folder ?
+      'se enviará a la papelera junto con su contenido.' : 'se enviará a la papelera de Google Drive.');
+    state.trashDialog.showModal();
+    state.trashCancel.focus();
+  }
+
+  async function moveToTrash(state, confirm) {
+    const entry = state.trashTarget;
+    if (!entry || state.saving) return;
+    const query = { path: [...state.parts, entry.name].join('/'), kind: entry.folder ? 'folder' : 'file' };
+    if (entry.driveId) query.id = entry.driveId;
+    busy(state, true);
+    confirm.disabled = state.trashCancel.disabled = true;
+    state.trashFeedback.textContent = 'Enviando a la papelera…';
+    try {
+      await request('/files', query, { method: 'DELETE' });
+      state.trashDialog.close();
+      state.status.textContent = entry.folder ? 'Carpeta enviada a la papelera.' : 'Archivo enviado a la papelera.';
+    } catch (error) {
+      state.trashFeedback.textContent = error.message;
+    } finally {
+      busy(state, false);
+      confirm.disabled = state.trashCancel.disabled = false;
+      await load(state);
+      if (state === view && !state.trashDialog.open) state.heading.focus({ preventScroll: true });
+    }
+  }
+
+  function trashDialog(state) {
+    const dialog = state.trashDialog = node('dialog', '', 'world-dialog world-legal-trash');
+    dialog.setAttribute('aria-labelledby', 'worldLegalTrashTitle');
+    const title = node('h2', 'Enviar a la papelera');
+    title.id = 'worldLegalTrashTitle';
+    state.trashDescription = node('p');
+    state.trashFeedback = node('p', '', 'world-legal-notice');
+    state.trashFeedback.setAttribute('role', 'status');
+    state.trashCancel = button('Cancelar', 'world-action', () => dialog.close());
+    const confirm = button('Enviar a la papelera', 'world-action world-legal-remove', () => moveToTrash(state, confirm));
+    const actions = node('div', '', 'world-panel-actions');
+    actions.append(state.trashCancel, confirm);
+    dialog.append(title, state.trashDescription, state.trashFeedback, actions);
+    dialog.addEventListener('cancel', event => { if (state.saving) event.preventDefault(); });
+    dialog.addEventListener('close', () => {
+      state.trashTarget = null;
+      state.trashFeedback.textContent = '';
+    });
+    return dialog;
   }
 
   async function createFolder(state, form, field, submit) {
@@ -262,7 +318,7 @@
     state.status.setAttribute('role', 'status');
     actions.append(state.upload, state.addFolder, state.driveLink, input);
     host.prepend(actions, folderForm, state.back, state.heading);
-    host.append(state.status, state.list);
+    host.append(state.status, state.list, trashDialog(state));
     await load(state, { reset: true });
   }
 

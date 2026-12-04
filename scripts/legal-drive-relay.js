@@ -9,12 +9,12 @@ const { FILE_LIMIT, segments } = require('../lib/legal-drive-protocol');
 
 const virtualExtensions = ['gdoc', 'gsheet', 'gslides', 'gform', 'gdraw', 'gmap', 'gsite', 'gshortcut'];
 const issue = (status, message) => Object.assign(new Error(message), { status });
-const xattr = promisify(execFile);
+const runCommand = promisify(execFile);
 
 async function driveId(filename) {
   if (process.platform !== 'darwin') return null;
   try {
-    const { stdout } = await xattr('/usr/bin/xattr', ['-p', 'com.google.drivefs.item-id#S', filename], {
+    const { stdout } = await runCommand('/usr/bin/xattr', ['-p', 'com.google.drivefs.item-id#S', filename], {
       timeout: 1500, maxBuffer: 1024
     });
     const id = stdout.trim();
@@ -22,7 +22,11 @@ async function driveId(filename) {
   } catch { return null; }
 }
 
-async function existing(root, parts, folder) {
+const isArchive = (scope, name, id) => Boolean(scope && (
+  name.normalize('NFC').toLowerCase() === 'archivo legal privado' || (scope.archiveId && id === scope.archiveId)
+));
+
+async function existing(root, parts, folder, scope) {
   const rootInfo = await fs.lstat(root);
   if (!rootInfo.isDirectory()) throw issue(503, 'La carpeta de Drive no está disponible en la Mac.');
   let item = root;
@@ -33,12 +37,15 @@ async function existing(root, parts, folder) {
     if (!(expectDirectory ? details.isDirectory() : details.isFile())) {
       throw issue(404, 'El archivo o la carpeta ya no está disponible.');
     }
+    if (scope && expectDirectory && isArchive(scope, part, await driveId(item))) {
+      throw issue(404, 'La carpeta no está disponible en Legales.');
+    }
   }
   return item;
 }
 
-async function listFolder(root, parts) {
-  const dir = await existing(root, parts, true);
+async function listFolder(root, parts, scope) {
+  const dir = await existing(root, parts, true, scope);
   const children = await fs.readdir(dir, { withFileTypes: true });
   const entries = [];
   for (let start = 0; start < children.length; start += 8) {
@@ -49,13 +56,15 @@ async function listFolder(root, parts) {
         if (error.code !== 'ENOENT') throw error;
       });
       if (!info || !(info.isDirectory() || info.isFile())) return null;
+      const id = await driveId(filename);
+      if (info.isDirectory() && isArchive(scope, child.name, id)) return null;
       return {
         name: child.name,
         folder: info.isDirectory(),
         size: info.isFile() ? info.size : null,
         modified: info.mtime.toISOString(),
         native: info.isFile() && virtualExtensions.includes(path.extname(child.name).slice(1).toLowerCase()),
-        driveId: await driveId(filename)
+        driveId: id
       };
     }));
     entries.push(...batch.filter(Boolean));
@@ -63,9 +72,9 @@ async function listFolder(root, parts) {
   return { entries, driveId: await driveId(dir) };
 }
 
-async function upload(root, parts, data) {
+async function upload(root, parts, data, scope) {
   const name = parts.at(-1);
-  const dir = await existing(root, parts.slice(0, -1), true);
+  const dir = await existing(root, parts.slice(0, -1), true, scope);
   const bytes = Buffer.from(data, 'base64');
   if (bytes.length > FILE_LIMIT) throw issue(413, 'El archivo supera los 20 MB.');
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'pur-legales-'));
@@ -79,8 +88,8 @@ async function upload(root, parts, data) {
   return {};
 }
 
-async function download(root, parts) {
-  const filename = await existing(root, parts, false);
+async function download(root, parts, scope) {
+  const filename = await existing(root, parts, false, scope);
   if (virtualExtensions.includes(path.extname(filename).slice(1).toLowerCase())) {
     throw issue(422, 'Abrí los documentos de Google en Drive.');
   }
@@ -99,21 +108,55 @@ async function download(root, parts) {
   } finally { await handle.close(); }
 }
 
-async function runJob(root, job) {
+async function hasArchive(directory, scope) {
+  if (!scope) return false;
+  const directories = [directory];
+  while (directories.length) {
+    const parent = directories.pop();
+    const children = await fs.readdir(parent, { withFileTypes: true });
+    for (const child of children) {
+      if (!child.isDirectory()) continue;
+      const filename = path.join(parent, child.name);
+      if (isArchive(scope, child.name, await driveId(filename))) return true;
+      directories.push(filename);
+    }
+  }
+  return false;
+}
+
+async function sendToTrash(filename) {
+  await runCommand('/usr/bin/trash', ['-s', filename], { timeout: 15000, maxBuffer: 4096 });
+}
+
+async function runJob(root, job, { trashItem = sendToTrash } = {}) {
   try {
     if (!Array.isArray(job.parts) || !segments(job.parts.join('/')) ||
         job.parts.some(part => typeof part !== 'string' || !part || part.includes('/'))) {
       throw issue(400, 'Ruta de archivo inválida.');
     }
-    if (job.action === 'list') return await listFolder(root, job.parts);
+    const scope = job.publicScope;
+    if (job.action === 'list') return await listFolder(root, job.parts, scope);
     if (!job.parts.length) throw issue(400, 'Ruta de archivo inválida.');
     if (job.action === 'mkdir') {
-      const dir = await existing(root, job.parts.slice(0, -1), true);
-      await fs.mkdir(path.join(dir, job.parts.at(-1)));
+      const dir = await existing(root, job.parts.slice(0, -1), true, scope);
+      const name = job.parts.at(-1);
+      if (isArchive(scope, name)) throw issue(409, 'Elegí otro nombre para la carpeta.');
+      await fs.mkdir(path.join(dir, name));
       return {};
     }
-    if (job.action === 'upload') return await upload(root, job.parts, job.data);
-    if (job.action === 'download') return await download(root, job.parts);
+    if (job.action === 'upload') return await upload(root, job.parts, job.data, scope);
+    if (job.action === 'download') return await download(root, job.parts, scope);
+    if (job.action === 'trash') {
+      const filename = await existing(root, job.parts, job.folder === true, scope);
+      if (job.expectedId && await driveId(filename) !== job.expectedId) {
+        throw issue(409, 'El documento cambió. Actualizá la carpeta antes de enviarlo a la papelera.');
+      }
+      if (job.folder && await hasArchive(filename, scope)) {
+        throw issue(409, 'La carpeta contiene un archivo privado de respaldo.');
+      }
+      await trashItem(filename);
+      return {};
+    }
     throw issue(400, 'Acción de Drive desconocida.');
   } catch (error) {
     if (error.status) return { status: error.status, error: error.message };

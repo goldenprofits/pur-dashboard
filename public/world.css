@@ -360,6 +360,17 @@ button:focus-visible, a:focus-visible, h2:focus-visible, canvas:focus-visible { 
 .world-legal .world-legal-notice:empty { display: none; }
 .world-legal-name { overflow-wrap: anywhere; min-width: 0; }
 .world-legal-list strong { white-space: nowrap; }
+.world-legal-entry-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; margin-top: 3px; }
+.world-legal-entry-actions .world-action { width: auto; min-height: 28px; padding: 3px 7px; }
+.world-legal-entry-actions .world-legal-remove, .world-legal-trash .world-legal-remove {
+  color: #823a33; border-color: #cba398; background: #fbefea;
+}
+.world-legal-entry-actions .world-legal-remove:hover, .world-legal-trash .world-legal-remove:hover {
+  background: #f2ded7; border-color: #823a33;
+}
+.world-legal-trash { padding: 18px; }
+.world-legal-trash h2 { margin: 0 0 8px; font-size: 1.15rem; }
+.world-legal-trash p { overflow-wrap: anywhere; }
 .world-legal-folder-form:not([hidden]) { display: grid; gap: 6px; margin-bottom: 14px; }
 .world-legal-folder-form label { font-size: .85rem; font-weight: 700; }
 .world-legal-folder-form input { min-width: 0; padding: 7px 8px; border: 1px solid var(--stroke); border-radius: 6px; font: inherit; }

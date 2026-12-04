@@ -36,7 +36,7 @@ Si la conexión de Meta falla, `/api/meta` puede usar una consulta diaria verifi
 
 ### Legales de Mundo PÜR
 
-En `/mundo#legales`, el propietario y los navegadores con permiso **Legales** pueden recorrer la carpeta, crear subcarpetas, previsualizar documentos y cargar o descargar varios archivos. El propietario crea ese permiso desde **Equipo**. Los enlaces de cada carpeta y archivo permiten abrirlos directamente en Drive, donde Google administra el acceso y la edición.
+En `/mundo#legales` se pueden recorrer carpetas, crear subcarpetas, previsualizar, subir y descargar archivos, o enviar elementos a la papelera de Drive. Con `PUR_LEGAL_OPEN_ACCESS=1`, Mundo PÜR permite esas acciones sin iniciar sesión. `PUR_LEGAL_ARCHIVE_ID` identifica el respaldo privado que queda fuera de ese acceso. Sin el modo abierto se aplica el permiso de Legales administrado desde **Equipo**. Los enlaces abren la carpeta o el archivo directamente en Google Drive.
 
 La carpeta vive en Google Drive. Railway usa `PUR_LEGAL_DRIVE_ID` para el enlace y `PUR_LEGAL_RELAY_KEY` para autenticar una única conexión de la Mac con Drive para escritorio. La conexión intercambia archivos de hasta 20 MB en memoria y accede solo a la carpeta configurada. Mientras la Mac o Drive están desconectados, sigue disponible el enlace directo en Google Drive.
 
