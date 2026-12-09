@@ -16,7 +16,7 @@
   const dateFormat = new Intl.DateTimeFormat('es-AR', { dateStyle: 'medium', timeZone: 'UTC' });
   const time = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Cordoba' });
   const date = value => dateFormat.format(new Date((value.length === 7 ? value + '-01' : value) + 'T00:00:00Z'));
-  const typeLabel = type => type === 'income' ? 'Ingreso' : 'Gasto';
+  const typeLabel = type => ({ income: 'Ingreso', expense: 'Gasto', exchange: 'Cambio de moneda' })[type];
   const iconPaths = {
     home: 'M3 10 12 3l9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zm6 11v-8h6v8',
     chart: 'M3 3v18h18M8 16v-5m5 5V7m5 9v-3',
@@ -249,22 +249,27 @@
       return;
     }
     target.replaceChildren(...visibleMovements.map(row => {
-      const line = element('article', '', 'control-movement tone-' + row.type);
-      const glyph = settings?.categories.find(ref => ref.type === row.type && ref.name === row.category)?.icon || '📌';
+      const exchange = row.type === 'exchange';
+      const line = element('article', '', 'control-movement tone-' + (exchange ? 'accent' : row.type));
+      const glyph = exchange ? '⇄' : settings?.categories.find(ref => ref.type === row.type && ref.name === row.category)?.icon || '📌';
       const mark = element('span', glyph, 'control-movement-icon');
       mark.setAttribute('aria-hidden', 'true');
       const copy = element('div', '', 'control-movement-copy');
       const title = element('p', row.category, 'control-movement-name');
       title.append(element('span', typeLabel(row.type), 'control-badge'));
-      copy.append(title, element('p', [date(row.date), row.payer, row.note].filter(Boolean).join(' · '), 'control-note'));
+      const rate = exchange ? exactArs.format(row.exchange_rate) + ' por USD' : '';
+      copy.append(title, element('p', [date(row.date), row.payer, rate, row.note].filter(Boolean).join(' · '), 'control-note'));
       const money = element('div', '', 'control-movement-money');
-      const sign = row.type === 'income' ? '+' : '−';
+      const sign = row.type === 'expense' ? '−' : '+';
       money.append(element('strong', row.ars == null ? sign + usd.format(row.usd) + ' USD' : sign + exactArs.format(row.ars)));
-      if (row.ars != null && row.usd != null) money.append(element('p', usd.format(row.usd) + ' USD', 'control-note'));
+      if (row.ars != null && row.usd != null) {
+        const dollars = exchange ? '−USD ' + number.format(row.usd) : usd.format(row.usd) + ' USD';
+        money.append(element('p', dollars, 'control-note'));
+      }
       const actions = element('div', '', 'control-row-actions');
       if (row.id && row.editable && settings) actions.append(
         iconButton('Editar ' + row.category, 'edit', () => openMovement(row.type, row)),
-        iconButton('Eliminar ' + row.category, 'trash', () => confirm('Eliminar movimiento', 'Se quitará de los totales y del historial de Railway.', async () => {
+        iconButton('Eliminar ' + row.category, 'trash', () => confirm('Eliminar movimiento', 'Se quitará del historial de movimientos.', async () => {
           await editApi('movements', 'DELETE', null, row.id);
           toast('Movimiento eliminado.');
           await load();
@@ -338,8 +343,9 @@
   function exportCsv() {
     const safeText = value => /^[\s]*[=+\-@]/.test(value) ? "'" + value : value;
     const csvCell = value => '"' + String(value ?? '').replaceAll('"','""') + '"';
-    const rows = [['Fecha', 'Tipo', 'Categoría', 'ARS', 'USD', 'Nota'], ...visibleMovements.map(row =>
-      [row.date, typeLabel(row.type), safeText(row.category), row.ars, row.usd, safeText(row.note)])];
+    const rows = [['Fecha', 'Tipo', 'Categoría', 'ARS', 'USD', 'Nota', 'Cotización ARS por USD'], ...visibleMovements.map(row =>
+      [row.date, typeLabel(row.type), safeText(row.category), row.ars, row.type === 'exchange' ? -row.usd : row.usd,
+        safeText(row.note), row.exchange_rate])];
     const blob = new Blob(['\ufeff' + rows.map(row => row.map(csvCell).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const link = element('a');
     link.href = URL.createObjectURL(blob);
@@ -658,12 +664,65 @@
       if (!wasOpen) sheet.showModal();
       return;
     }
+    if (type === 'exchange') {
+      openExchange(row);
+      return;
+    }
     draft = row ? { ...row, scheduled, value: String(scheduled ? row.amount : row[row.currency]).replace('.', ','), step: 2, editId: row.id }
       : { id: crypto.randomUUID(), type, scheduled, currency: 'ars', value: '', date: expectedDate || data.today,
           note: '', payer: '', step: type ? 2 : 1 };
     renderSheet();
     if (!wasOpen) sheet.showModal();
     focusSheet();
+  }
+
+  function openExchange(row) {
+    const form = el('financeExchangeForm').content.firstElementChild.cloneNode(true);
+    const { amount, exchange_rate: rate, date, note } = form.elements;
+    const output = form.querySelector('output');
+    const submit = form.querySelector('button');
+    const error = el('financeSheetError');
+    const requestId = row ? undefined : crypto.randomUUID();
+    amount.value = row?.usd ?? '';
+    rate.value = row?.exchange_rate ?? '';
+    date.value = row?.date || data.today;
+    date.max = data.today;
+    note.value = row?.note || '';
+    const update = () => {
+      const received = amount.valueAsNumber * rate.valueAsNumber;
+      output.value = Number.isFinite(received) ? exactArs.format(received) : '—';
+    };
+    form.addEventListener('input', update);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      submit.disabled = true;
+      sheet.dataset.saving = 'true';
+      error.hidden = true;
+      try {
+        await editApi('movements', row ? 'PUT' : 'POST', { id: requestId, type: 'exchange',
+          amount: amount.valueAsNumber, exchange_rate: rate.valueAsNumber, date: date.value, note: note.value }, row?.id);
+        sheet.close();
+        toast('Cambio de moneda guardado.');
+        if (activeView === 'movements') await load();
+        else location.hash = '#movimientos';
+      } catch (failure) {
+        error.textContent = failure.message;
+        error.hidden = false;
+      } finally {
+        submit.disabled = false;
+        sheet.dataset.saving = '';
+      }
+    });
+    draft = null;
+    error.hidden = true;
+    el('financeBack').hidden = true;
+    el('financeSheetStep').textContent = '';
+    el('financeSheetTitle').textContent = row ? 'Editar cambio de moneda' : 'Registrar cambio de moneda';
+    el('financeSheetBody').replaceChildren(form);
+    update();
+    if (!sheet.open) sheet.showModal();
+    amount.focus();
   }
 
   function parseAmount(value) {
@@ -709,7 +768,8 @@
       const choices = element('div', '', 'control-sheet-options');
       if (step === 1) {
         choices.append(choice('Ingreso', '↗', () => { draft.type = 'income'; sheetStep(2); }),
-          choice('Gasto', '↘', () => { draft.type = 'expense'; sheetStep(2); }));
+          choice('Gasto', '↘', () => { draft.type = 'expense'; sheetStep(2); }),
+          choice('Cambio de moneda', '⇄', () => openExchange()));
       } else {
         const categories = settings.categories.filter(row => row.type === draft.type && row.active);
         if (draft.editId && !categories.some(row => row.name === draft.category)) categories.unshift({ name: draft.category, icon: '📌' });

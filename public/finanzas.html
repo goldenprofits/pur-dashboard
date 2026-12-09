@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/finance-overview.css?v=10">
   <script src="/finance-charts.js?v=1" defer></script>
   <script src="/finance-stock.js?v=4" defer></script>
-  <script src="/finance-overview.js?v=11" defer></script>
+  <script src="/finance-overview.js?v=12" defer></script>
 </head>
 <body class="pur-control">
   <div class="control-layout">
@@ -60,10 +60,13 @@
         </div>
       </section>
       <section data-panel="movements" aria-label="Movimientos" hidden>
-        <header class="control-heading"><h1>Movimientos</h1><button type="button" class="control-button" id="financeCsv" data-icon="download">CSV</button></header>
+        <header class="control-heading"><h1>Movimientos</h1><div class="control-row-actions">
+          <button type="button" class="control-button" data-register="exchange" data-icon="plus">Cambio de moneda</button>
+          <button type="button" class="control-button" id="financeCsv" data-icon="download">CSV</button>
+        </div></header>
         <div class="control-card control-movement-filters">
           <input type="search" aria-label="Buscar nota o categoría" id="financeMovementSearch" placeholder="Buscar nota…">
-          <select aria-label="Tipo de movimiento" id="financeMovementType"><option value="">Todos los tipos</option><option value="income">Ingresos</option><option value="expense">Gastos</option></select>
+          <select aria-label="Tipo de movimiento" id="financeMovementType"><option value="">Todos los tipos</option><option value="income">Ingresos</option><option value="expense">Gastos</option><option value="exchange">Cambios de moneda</option></select>
           <select aria-label="Categoría" id="financeCategory"><option value="">Todas las categorías</option></select>
           <input type="date" aria-label="Desde" id="financeFrom">
           <input type="date" aria-label="Hasta" id="financeTo">
@@ -213,6 +216,16 @@
     <div id="financeSheetBody" class="control-sheet-body"></div>
     <p id="financeSheetError" role="alert" class="control-error control-sheet-body" hidden></p>
   </dialog>
+  <template id="financeExchangeForm">
+    <form class="control-sheet-form">
+      <label>Dólares entregados (USD)<input type="number" name="amount" inputmode="decimal" min=".01" max="1000000000" step=".01" required></label>
+      <label>Cotización (ARS por USD)<input type="number" name="exchange_rate" inputmode="decimal" min=".01" max="1000000000" step=".01" required></label>
+      <p class="control-note">Pesos recibidos en efectivo · <output></output></p>
+      <label>Fecha<input type="date" name="date" required></label>
+      <label>Nota (opcional)<textarea name="note" rows="2" maxlength="500"></textarea></label>
+      <button class="control-primary" type="submit">Guardar cambio</button>
+    </form>
+  </template>
   <dialog class="control-confirm control-card control-stock-dialog" id="financeStockDialog" aria-labelledby="financeStockTitle">
     <div class="control-heading"><h2 id="financeStockTitle"></h2><button class="control-icon-button" type="button" id="financeStockClose" aria-label="Cerrar" data-icon="close"></button></div>
     <div id="financeStockForm"></div>

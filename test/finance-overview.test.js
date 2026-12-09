@@ -7,6 +7,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pur-finance-'));
 process.env.DATA_DIR = dir;
 const store = require('../lib/store');
 const { createFinanceOverview, rollup } = require('../lib/finance-overview');
+const { validateMovement } = require('../lib/finance-register');
 const { HISTORY_FILE, reconcileHistory, validateHistory, appendExpenses } = require('../lib/finance-history');
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -38,6 +39,31 @@ test('finance totals respect month and cycle and keep active capital separate', 
   assert.equal(rollup(data, 'quarter', null, '2026-11-30').movements, 4);
   assert.equal(rollup(data, 'month', 'current', '2026-11-20').daily.expense.ars, 120);
   assert.doesNotMatch(JSON.stringify(rollup(data, 'all', null, '2026-11-30')), /Detalle privado|transactions|amount_ars/);
+});
+
+test('cash currency exchanges appear in movements without affecting operating totals', () => {
+  const date = '2026-12-09';
+  const input = { type: 'exchange', date, amount: 700, exchange_rate: 1655 };
+  const settings = { exchange_rate: 1590, categories: [] };
+  const exchange = validateMovement(input, date, settings);
+  assert.equal(exchange.amount_ars, 1158500);
+  assert.equal(exchange.amount_usd, 700);
+  assert.equal(exchange.exchange_rate, 1655);
+  assert.throws(() => validateMovement({ ...input, exchange_rate: 0 }, date, settings));
+  assert.throws(() => validateMovement({ ...input, date: '2026-12-10' }, date, settings));
+  const data = { cycles: [], investments: [], transactions: [
+    { date, type: 'income', amount_ars: 3000, amount_usd: 2 },
+    { date, type: 'expense', amount_ars: 1200, amount_usd: 1 }
+  ] };
+  const before = rollup(data, 'month', null, date, true);
+  data.transactions.push(exchange);
+  const after = rollup(data, 'month', null, date, true);
+  assert.equal(after.movements, before.movements + 1);
+  assert.equal(after.entries.find(row => row.type === 'exchange').ars, 1158500);
+  for (const field of ['income', 'expense', 'result', 'daily', 'margin', 'categories', 'chart_days']) {
+    assert.deepEqual(after[field], before[field]);
+  }
+  assert.equal(rollup(data, 'previous-year', null, date, true).entries.length, 0);
 });
 
 test('finance reuses its server session, rotates once, and sends selected read-only totals', async () => {

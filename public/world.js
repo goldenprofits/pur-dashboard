@@ -1357,6 +1357,15 @@
         report.currency_missing.income.usd || report.currency_missing.expense.usd) {
       paragraph('Hay movimientos con un importe pendiente de informar.');
     }
+    const exchanges = (report.entries || []).filter(entry => entry.type === 'exchange');
+    if (exchanges.length) {
+      subtitle('Cambios de moneda del mes');
+      const conversions = list();
+      for (const entry of exchanges) row(conversions, '−' + money(entry.usd, 'USD'), '+' + money(entry.ars), {
+        note: [dateText(entry.date), 'Efectivo', money(entry.exchange_rate) + ' por USD', entry.note].filter(Boolean).join(' · '),
+        href: '/finanzas#movimientos'
+      });
+    }
     const channels = report.categories.filter(row => row.type === 'income');
     subtitle('Ingresos por cuenta o canal');
     if (!channels.length) return paragraph('Sin ingresos registrados este mes.');
