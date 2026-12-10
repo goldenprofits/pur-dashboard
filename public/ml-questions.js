@@ -91,7 +91,7 @@
       renderQuestions();
       status.textContent = !report.questions.length && !report.truncated ? 'No hay preguntas pendientes.'
         : report.truncated ? 'Consultá la bandeja de Mercado Libre para ver las demás.'
-          : 'De la más antigua a la más nueva · Actualizado a las ' + hour.format(new Date(report.updated_at));
+          : 'Más recientes primero · Actualizado a las ' + hour.format(new Date(report.updated_at));
     } catch (error) {
       status.dataset.error = 'true';
       status.textContent = (error.name === 'TimeoutError' || error.name === 'TypeError'

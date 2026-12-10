@@ -90,9 +90,9 @@ test('the team can list pending Mercado Libre questions without sending buyer pr
     } }];
     const question = { id: 36, status: 'UNANSWERED', seller_id: 'test-seller', item_id: 'MLA123',
       text: '¿Hay stock?', from: { id: 789, email: 'private@example.test' }, date_created: '2026-12-02T12:00:00-03:00' };
-    return { total: 4, questions: params.offset === 0 ? [question, { ...question, id: 37, status: 'ANSWERED' }]
-      : [{ ...question, id: 35, text: '¿Cuántas unidades trae?', date_created: '2026-12-02T09:00:00-03:00' },
-        { ...question, id: 38, hold: true }] };
+    const older = { ...question, id: 35, text: '¿Cuántas unidades trae?', date_created: '2026-12-02T09:00:00-03:00' };
+    return { total: 4, questions: params.offset === 0 ? [older, { ...question, id: 37, status: 'ANSWERED' }]
+      : [question, { ...question, id: 38, hold: true }] };
   };
   try {
     const root = base + '/api/mercadolibre/questions';
@@ -107,12 +107,13 @@ test('the team can list pending Mercado Libre questions without sending buyer pr
     const data = await response.json();
     assert.deepEqual(calls.map(call => call.url), ['/questions/search', '/questions/search', '/items']);
     assert.equal(calls[0].params.status, 'UNANSWERED');
+    assert.equal(calls[0].params.sort_types, 'DESC');
     assert.equal(calls[0].params.seller_id, 'test-seller');
     assert.equal(calls[1].params.offset, 2);
-    assert.deepEqual(data.questions.map(row => row.id), ['35', '36']);
+    assert.deepEqual(data.questions.map(row => row.id), ['36', '35']);
     assert.equal(data.questions[0].listing_title, 'Pasta dental PÜR');
     assert.equal(data.questions[0].listing_url, 'https://articulo.mercadolibre.com.ar/MLA-123');
-    assert.deepEqual(data.questions.map(row => row.reply_url), [35, 36].map(id =>
+    assert.deepEqual(data.questions.map(row => row.reply_url), [36, 35].map(id =>
       `https://www.mercadolibre.com.ar/preguntas/vendedor/articulo/MLA123?question_id=${id}`));
     assert.equal(Object.hasOwn(data.questions[0], 'from'), false);
     assert.match(response.headers.get('cache-control'), /no-store/);
