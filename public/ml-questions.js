@@ -6,11 +6,13 @@
   const status = document.getElementById('mlQuestionsStatus');
   const refresh = document.getElementById('mlQuestionsRefresh');
   const more = document.getElementById('mlQuestionsMore');
+  const inbox = document.getElementById('mlQuestionsInbox');
   const timeZone = 'America/Argentina/Cordoba';
   const exactTime = new Intl.DateTimeFormat('es-AR', { timeZone, dateStyle: 'medium', timeStyle: 'short' });
   const hour = new Intl.DateTimeFormat('es-AR', { timeZone, hour: '2-digit', minute: '2-digit' });
   const relative = new Intl.RelativeTimeFormat('es-AR', { numeric: 'always', style: 'long' });
-  let report, busy = false, teamAccess = true, shown = 8;
+  const pageSize = Number(panel.dataset.pageSize) || 8;
+  let report, busy = false, teamAccess = true, shown = pageSize;
 
   function waitingSince(iso) {
     const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000));
@@ -22,7 +24,9 @@
 
   function renderQuestions() {
     const questions = report.questions;
-    count.textContent = String(questions.length) + (report.truncated ? '+' : '');
+    const pending = String(questions.length) + (report.truncated ? '+' : '');
+    count.textContent = pending;
+    count.setAttribute('aria-label', pending + (questions.length === 1 ? ' pregunta pendiente' : ' preguntas pendientes'));
     count.dataset.pending = String(questions.length > 0);
     count.hidden = false;
     list.replaceChildren();
@@ -36,17 +40,26 @@
         product.target = '_blank';
         product.rel = 'noopener noreferrer';
       }
-      row.append(product);
+      const context = document.createElement('div');
+      context.className = 'ml-questions-context';
+      context.append(product);
       if (question.created_at) {
         const time = document.createElement('time');
         time.dateTime = question.created_at;
         time.title = exactTime.format(new Date(question.created_at));
         time.textContent = waitingSince(question.created_at);
-        row.append(time);
+        context.append(time);
       }
       const message = document.createElement('p');
       message.textContent = question.text || 'Mercado Libre no mostró el texto de esta pregunta.';
-      row.append(message);
+      context.append(message);
+      const reply = document.createElement('a');
+      reply.className = 'ml-questions-reply';
+      reply.href = question.reply_url || inbox.href;
+      reply.target = '_blank';
+      reply.rel = 'noopener noreferrer';
+      reply.textContent = question.reply_url ? 'Responder ↗' : 'Ir a la bandeja ↗';
+      row.append(context, reply);
       list.append(row);
     }
     list.hidden = questions.length === 0;
@@ -93,7 +106,7 @@
   }
   refresh.addEventListener('click', () => load(true));
   more.addEventListener('click', () => {
-    shown += 8;
+    shown += pageSize;
     renderQuestions();
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(true); });

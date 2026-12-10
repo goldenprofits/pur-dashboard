@@ -49,6 +49,10 @@ test('anonymous visitors can open both dashboards and load metrics without login
     assert.equal(response.status, 200, route);
     assert.equal(response.headers.get('location'), null);
   }
+  const home = await (await fetch(base + '/')).text();
+  assert.match(home, /href="#preguntas"/);
+  assert.match(home, /<main\b[^>]*>\s*<section\b[^>]*id="preguntas"/);
+  assert.match(home, /src="\/ml-questions\.js\?v=/);
   const response = await fetch(base + '/api/overview?from=2026-11-25&to=2026-11-25');
   assert.equal(response.status, 200);
   const report = await response.json();
@@ -108,6 +112,8 @@ test('the team can list pending Mercado Libre questions without sending buyer pr
     assert.deepEqual(data.questions.map(row => row.id), ['35', '36']);
     assert.equal(data.questions[0].listing_title, 'Pasta dental PÜR');
     assert.equal(data.questions[0].listing_url, 'https://articulo.mercadolibre.com.ar/MLA-123');
+    assert.deepEqual(data.questions.map(row => row.reply_url), [35, 36].map(id =>
+      `https://www.mercadolibre.com.ar/preguntas/vendedor/articulo/MLA123?question_id=${id}`));
     assert.equal(Object.hasOwn(data.questions[0], 'from'), false);
     assert.match(response.headers.get('cache-control'), /no-store/);
     assert.equal((await fetch(root, { headers: { Cookie: cookie } })).status, 200);

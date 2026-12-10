@@ -12,6 +12,8 @@
   <link rel="stylesheet" href="styles.css?v=20261130-finanzas" />
   <link rel="stylesheet" href="/ml-metrics.css?v=20261130-layout" />
   <script src="/ml-metrics.js?v=20261130-layout" defer></script>
+  <link rel="stylesheet" href="/ml-questions.css?v=2" />
+  <script src="/ml-questions.js?v=2" defer></script>
   <link rel="stylesheet" href="/dashboard-layout.css?v=20261130-layout" />
   <script src="/dashboard-layout-state.js?v=20261130-layout" defer></script>
   <script src="/vendor/sortable.min.js?v=1.15.7" defer></script>
@@ -33,7 +35,7 @@
         CRM
       </a>
       <button type="button" class="edit-panel-btn" data-manual-sales-open aria-haspopup="dialog">Ventas manuales</button>
-      <a href="/mercadolibre#preguntas" class="section-tab">Preguntas ML</a>
+      <a href="#preguntas" class="section-tab">Preguntas ML</a>
       <a href="/finanzas" class="section-tab">Control financiero</a>
       <a href="/tareas" class="section-tab">Tareas</a>
       <a href="/mundo" class="section-tab">Mundo PÜR</a>
@@ -78,6 +80,21 @@
 
   <!-- Main -->
   <main class="main">
+    <section class="profit-section ml-questions ml-questions-home" id="preguntas" aria-labelledby="mlQuestionsTitle" data-page-size="4">
+      <div class="ml-questions-heading">
+        <div class="ml-questions-title">
+          <h2 class="profit-title" id="mlQuestionsTitle">Preguntas de Mercado Libre</h2>
+          <span class="ml-questions-count" id="mlQuestionsCount" hidden></span>
+        </div>
+        <div class="ml-questions-actions">
+          <button class="sales-secondary" type="button" id="mlQuestionsRefresh" hidden aria-label="Actualizar preguntas">Actualizar</button>
+          <a class="sales-secondary" id="mlQuestionsInbox" href="https://www.mercadolibre.com.ar/preguntas/vendedor" target="_blank" rel="noopener noreferrer">Abrir bandeja ↗</a>
+        </div>
+      </div>
+      <p class="ml-questions-status" id="mlQuestionsStatus" role="status">Consultando las preguntas pendientes…</p>
+      <ul class="ml-questions-list" id="mlQuestionsList" hidden></ul>
+      <button class="sales-secondary" type="button" id="mlQuestionsMore" hidden>Ver más preguntas</button>
+    </section>
     <div class="dashboard-viewbar"><div><strong>Tu panel</strong><span>Elegí qué mostrar y acomodalo a tu gusto.</span></div><label class="dashboard-channel-toggle"><span>Tienda Nube<small id="tnVisibilityStatus">Oculta</small></span><input type="checkbox" id="tnVisibilitySwitch" role="switch" aria-label="Mostrar Tienda Nube"><i aria-hidden="true"></i></label></div>
     <!-- Loading -->
     <div id="loadingState" class="loading-state">
